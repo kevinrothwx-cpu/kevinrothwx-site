@@ -185,7 +185,7 @@
 </div>
 
 <div class="stage"><div id="fitbox"><div class="fit" id="fit">
-<div class="card {% if style in ['real', 'min'] %}style-real{% else %}style-art{% endif %} style-{{ style }} size-{{ size }} tod-{{ c.tod }} {% if c.effect in ['rain','downpour','snow','flurries','fog'] %}gloom{% endif %} {% if c.effect == 'storm' %}storm{% endif %}" id="card">
+<div class="card {% if style in ['real', 'min'] %}style-real{% else %}style-art{% endif %} style-{{ style }} size-{{ size }} tod-{{ c.tod }} {% if c.effect in ['rain','lightrain','downpour','snow','flurries','fog'] %}gloom{% endif %} {% if c.effect == 'storm' %}storm{% endif %}" id="card">
   {% if style in ['real', 'min'] %}
   <canvas class="layer" id="scene" width="{{ w }}" height="{{ h }}"></canvas>
   {% else %}
@@ -244,7 +244,7 @@
       {% for i in range(0,50) %}{% set x = 100 + i*20 + 20 %}{% if x < 1100 %}<line x1="{{ x }}" y1="8" x2="{{ x }}" y2="20" stroke="#fff" stroke-opacity=".6" stroke-width="2"/><line x1="{{ x }}" y1="513" x2="{{ x }}" y2="525" stroke="#fff" stroke-opacity=".6" stroke-width="2"/><line x1="{{ x }}" y1="200" x2="{{ x }}" y2="210" stroke="#fff" stroke-opacity=".5" stroke-width="2"/><line x1="{{ x }}" y1="323" x2="{{ x }}" y2="333" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>{% endif %}{% endfor %}
       {% for n in [10,20,30,40,50,40,30,20,10] %}<text x="{{ 200 + loop.index0*100 }}" y="470" fill="#fff" fill-opacity=".7" font-family="Barlow Condensed,Inter,sans-serif" font-weight="700" font-size="44" text-anchor="middle">{{ n }}</text>{% endfor %}
       <circle cx="600" cy="266" r="44" fill="var(--team)" opacity=".55"/>
-      {% if c.effect in ['snow'] %}<rect width="1200" height="533" fill="#f1f5f9" opacity=".55"/>{% elif c.effect == 'flurries' %}<rect width="1200" height="533" fill="#f1f5f9" opacity=".18"/>{% elif c.effect in ['rain','downpour','storm'] %}<rect width="1200" height="533" fill="#0b1220" opacity=".18"/>{% endif %}
+      {% if c.effect in ['snow'] %}<rect width="1200" height="533" fill="#f1f5f9" opacity=".55"/>{% elif c.effect == 'flurries' %}<rect width="1200" height="533" fill="#f1f5f9" opacity=".18"/>{% elif c.effect in ['rain','lightrain','downpour','storm'] %}<rect width="1200" height="533" fill="#0b1220" opacity=".18"/>{% endif %}
       <rect width="1200" height="533" fill="url(#shine)"/>
 
       {% if c.arrow_angle is not none and c.state == 'ok' %}
@@ -406,6 +406,7 @@
   }
 
   if (fx === "rain") make(260, "rain");
+  if (fx === "lightrain") make(120, "rain");
   if (fx === "downpour") { make(700, "heavy"); }
   if (fx === "storm") { make(620, "heavy"); }
   if (fx === "snow") make(420, "snow");

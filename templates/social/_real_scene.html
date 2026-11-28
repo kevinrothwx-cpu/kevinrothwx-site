@@ -11,7 +11,7 @@ function renderRealScene(cv, C, size) {
   var seed = 0; for (var i = 0; i < (C.home.abbrev + C.away.abbrev).length; i++) seed = seed * 31 + (C.home.abbrev + C.away.abbrev).charCodeAt(i);
   var R = (function (a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })(seed || 7);
   var fx = C.effect, tod = C.tod;
-  var wet = fx === "rain" || fx === "downpour" || fx === "storm";
+  var wet = fx === "rain" || fx === "lightrain" || fx === "downpour" || fx === "storm";
   var snowy = fx === "snow" || fx === "flurries";
   var dark = wet || snowy || fx === "fog";
   var u = Math.min(W, H) / 1000;
@@ -135,6 +135,67 @@ function renderRealScene(cv, C, size) {
     var w = rowWidth(yy2 + .5);
     ctx.drawImage(T, 0, Math.min(532, v * 533), 1200, 1, cx - w / 2, yy2, w, 1.6);
   }
+
+  // ── 3b. End-zone stands and goalposts (Kevin, 2026-11-28) ──────────
+  // Field coords: 10 texture units = 1 yard both ways. The stands start a
+  // few yards behind each end line, sit on a short wall, and rake up and
+  // away from the field, wrapping from beyond the far sideline to past the
+  // camera. Drawn with the same projection as the turf and the arrow.
+  var GAP = 85, DEPTH = 420, WALL = 9, TOP = 95;      // units / feet
+  function endStands(side) {          // side: +1 = right end, -1 = left end
+    // Nearest depth = whatever lands just below the bottom of the card.
+    // Going further would cross behind the camera and fold the drawing.
+    var zBottom = 1 / (H * 1.08 - yh), tyNear = Math.min(533 * 1.45, 533 * (zf - zBottom) / (zf - zn));
+    var x0 = side > 0 ? 1200 + GAP : -GAP, dir = side, tyFar = -160;
+    function P(f, ty) { return proj(x0 + dir * f * DEPTH, ty, WALL + f * (TOP - WALL)); }
+    // seating bowl: base fill in rows
+    var rows = 16;
+    for (var r = 0; r < rows; r++) {
+      var f0 = r / rows, f1 = (r + 1) / rows, shadeV = tod === "day" && !dark ? 72 + (r % 2) * 9 : 26 + (r % 2) * 7;
+      ctx.fillStyle = "rgb(" + shadeV + "," + (shadeV + 4) + "," + (shadeV + 12) + ")";
+      ctx.beginPath();
+      var steps = 24, k;
+      for (k = 0; k <= steps; k++) { var ty = tyFar + (tyNear - tyFar) * k / steps, q = P(f0, ty); if (k === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }
+      for (k = steps; k >= 0; k--) { var ty2 = tyFar + (tyNear - tyFar) * k / steps, q2 = P(f1, ty2); ctx.lineTo(q2[0], q2[1]); }
+      ctx.closePath(); ctx.fill();
+    }
+    // front wall (facing the field)
+    ctx.fillStyle = "#121922"; ctx.beginPath();
+    var wsteps = 24;
+    for (var k3 = 0; k3 <= wsteps; k3++) { var t3 = tyFar + (tyNear - tyFar) * k3 / wsteps, a3 = proj(x0, t3, 0); if (k3 === 0) ctx.moveTo(a3[0], a3[1]); else ctx.lineTo(a3[0], a3[1]); }
+    for (var k4 = wsteps; k4 >= 0; k4--) { var t4 = tyFar + (tyNear - tyFar) * k4 / wsteps, a4 = proj(x0, t4, WALL); ctx.lineTo(a4[0], a4[1]); }
+    ctx.closePath(); ctx.fill();
+    // fans
+    var pal2 = ["#2b2f36", "#4b5563", "#9ca3af", "#e5e7eb", "#1f2937", C.home.color, C.home.color, C.home.color, C.away.color];
+    offscreen(function (oc) {
+      for (var i = 0; i < 9000; i++) {
+        var f = R(), ty = tyFar + R() * (tyNear - tyFar), q = P(f, ty);
+        if (q[0] < -20 || q[0] > W + 20 || q[1] < -20 || q[1] > H + 20) continue;
+        var w = rowWidth(proj(x0, ty, 0)[1]), sz = Math.max(1.2, 1.6 * w / 360);
+        oc.fillStyle = pal2[Math.floor(R() * pal2.length)]; oc.globalAlpha = .45 + R() * .45;
+        oc.fillRect(q[0], q[1] - sz * 1.2, sz, sz * 1.2);
+      }
+    }, 0.6 * u * 1.4);
+  }
+  function goalpost(side) {
+    var xl = side > 0 ? 1200 + 4 : -4, back = side > 0 ? 1200 + 22 : -22, half = 30.8;   // 18'6" between uprights
+    var col = "#f2c40f";
+    function seg(a, b, ft) {
+      var p1 = proj(a[0], a[1], a[2]), p2 = proj(b[0], b[1], b[2]), w = rowWidth(proj(a[0], a[1], 0)[1]);
+      ctx.lineWidth = Math.max(2.6, (ft || .55) * w / 360 * 2.6); ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.moveTo(p1[0] + 1.5, p1[1] + 1); ctx.lineTo(p2[0] + 1.5, p2[1] + 1); ctx.stroke();
+      ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+    }
+    seg([back, 266.5, 0], [back, 266.5, 9], .9);                  // base post behind the end line
+    seg([back, 266.5, 9], [xl, 266.5, 10], .8);                   // gooseneck
+    seg([xl, 266.5 - half, 10], [xl, 266.5 + half, 10], .6);      // crossbar
+    seg([xl, 266.5 - half, 10], [xl, 266.5 - half, 45], .45);     // uprights, 35 ft above the bar
+    seg([xl, 266.5 + half, 10], [xl, 266.5 + half, 45], .45);
+    var pad = proj(back, 266.5, 0), pw = rowWidth(pad[1]);        // padding at the base
+    ctx.fillStyle = C.home.color; ctx.fillRect(pad[0] - 1.1 * pw / 360 * 2, pad[1] - 6 * pw / 360, 2.2 * pw / 360 * 2, 6 * pw / 360);
+  }
+  endStands(-1); endStands(1);
+  goalpost(-1); goalpost(1);
 
   // ── 4. Floodlights: rigs on the rim, bloom, light cones ─────────────
   var lights = [];
@@ -294,6 +355,7 @@ function renderRealScene(cv, C, size) {
   }
 
   if (fx === "storm") bolt();
+  if (fx === "lightrain") { rainLayer(650, 16 * u * 1.4, .9 * u * 1.4, .30, 0); rainLayer(110, 34 * u * 1.4, 1.4 * u * 1.4, .32, .5 * u); splashes(140); lensDrops(9); }
   if (fx === "rain")     { rainLayer(1300, 20 * u * 1.4, 1 * u * 1.4, .38, 0); rainLayer(320, 44 * u * 1.4, 1.8 * u * 1.4, .42, .6 * u); rainLayer(30, 110 * u * 1.4, 4 * u * 1.4, .22, 2.5 * u); splashes(380); lensDrops(18); }
   if (fx === "downpour" || fx === "storm") { rainLayer(2200, 22 * u * 1.4, 1 * u * 1.4, .4, 0); rainLayer(600, 52 * u * 1.4, 2.2 * u * 1.4, .45, .9 * u); rainLayer(70, 120 * u * 1.4, 5 * u * 1.4, .28, 3 * u); splashes(700); lensDrops(34); }
   if (fx === "snow")     { snowLayer(1600, .8, 1.8, .85, 0); snowLayer(500, 2, 4, .9, .5 * u); snowLayer(40, 10, 22, .55, 6 * u); }

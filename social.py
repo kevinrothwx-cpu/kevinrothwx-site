@@ -70,7 +70,13 @@ def _effect(short_forecast: str, pct, temp, wind, gust) -> str:
     if ("rain" in sf or "shower" in sf or "drizzle" in sf) and pct >= 25:
         if temp is not None and temp <= 33 and pct >= 40:
             return "snow" if pct >= 60 else "flurries"
-        return "downpour" if pct >= 65 else "rain"
+        # Intensity comes from the forecast wording, not the chance: a 99%
+        # chance of "Light Rain" is still light rain (Kevin, 2026-11-28).
+        if "heavy" in sf:
+            return "downpour"
+        if "light" in sf or "drizzle" in sf or "sprinkle" in sf:
+            return "lightrain"
+        return "rain"
     if "fog" in sf or "mist" in sf:
         return "fog"
     if (wind or 0) >= 15 or (gust or 0) >= 25:
@@ -96,7 +102,7 @@ def _wind_relation(wind_deg, bearing):
     elif off_axis >= 65:
         label = "Crosswind"
     else:
-        label = "Quartering wind"
+        label = "Diagonal wind"      # Kevin: "diagonal", not "quartering"
     return label, round(rel, 1)
 
 
