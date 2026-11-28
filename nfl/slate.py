@@ -101,6 +101,31 @@ def _hourly_covers(hourly, kickoff_utc) -> bool:
     return False
 
 
+def _drop_forecast_past_range(g: dict) -> None:
+    """Blank a forecast whose kickoff is past the end of the forecast.
+
+    find_period_for_time (mlb/nws.py) falls back to the FIRST period, i.e.
+    right now, when kickoff is beyond the data. On Tuesday 2026-11-24 that
+    put Tampa's current 62°F on the following Monday night's game, next to
+    an hourly table holding a single 7 PM row (Kevin caught it). NWS hourly
+    reaches ~6.5 days, so late-week games hit this every week.
+
+    Only for kickoffs more than an hour away: games underway have a kickoff
+    hour that's already in the past, and their forecast must stay put."""
+    ko = g.get("kickoff_utc")
+    if ko is None or g.get("weather_source") == "indoor-skip":
+        return
+    if ko <= datetime.now(timezone.utc) + timedelta(hours=1):
+        return
+    if g.get("forecast") is None and not g.get("hourly"):
+        return
+    if not _hourly_covers(g.get("hourly"), ko):
+        g["forecast"] = None
+        g["hourly"] = []
+        g["hrrr_hourly"] = []
+        g["forecast_note"] = NEXT_WEEK_FORECAST_NOTE
+
+
 HOURS_BEFORE_KICKOFF = 1
 HOURS_GAME_WINDOW    = 4   # how many hours after kickoff the hourly window extends
 HOURS_HIGHLIGHTED    = 3   # how many of those hours get the game-hour shaded highlight
@@ -183,9 +208,7 @@ def build_nfl_slate(start_date: Optional[datetime] = None,
                     # forecast, which would pass today's weather off as
                     # next week's. Only keep a forecast whose hourly rows
                     # actually cover the kickoff hour.
-                    if g.get("weather_source") != "indoor-skip" and not _hourly_covers(g.get("hourly"), g["kickoff_utc"]):
-                        g["forecast"] = None
-                        g["hourly"] = []
+                    _drop_forecast_past_range(g)
                     if not g.get("forecast") and g.get("weather_source") != "indoor-skip":
                         g["forecast_note"] = NEXT_WEEK_FORECAST_NOTE
                     g["next_week"] = True
@@ -206,6 +229,7 @@ def build_nfl_slate(start_date: Optional[datetime] = None,
 
     for g in games:
         _attach_weather_to_game(g, venue_weather)
+        _drop_forecast_past_range(g)
 
     odds_ct = sum(1 for g in games if g.get("odds"))
     print(

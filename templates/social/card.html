@@ -1,0 +1,475 @@
+<!doctype html>
+{# Social forecast card (social.py). Standalone page: original illustrated
+   stadium (SVG), a 3D field with the wind arrow laid on it, a canvas
+   weather layer, and the forecast. Everything is drawn here; no photos. #}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{ c.away.abbrev }} at {{ c.home.abbrev }} · social card | MySportsWeather</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#0b0f17;color:#fff;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  .bar{display:flex;gap:.5rem;align-items:center;justify-content:center;flex-wrap:wrap;padding:14px 12px;font-size:14px;color:#9aa4b2}
+  .bar a{color:#fff;text-decoration:none;border:1px solid #334155;border-radius:999px;padding:6px 14px;font-weight:600}
+  .bar a.on{background:#1e3a8a;border-color:#1e3a8a}
+  .bar .hint{width:100%;text-align:center;font-size:12px;color:#64748b}
+  .stage{display:flex;justify-content:center;padding:0 0 40px}
+  .fit{transform-origin:top left}
+  #fitbox{overflow:hidden}
+
+  /* ── The card ─────────────────────────────────────────────────────── */
+  .card{position:relative;width:{{ w }}px;height:{{ h }}px;overflow:hidden;background:#0b1220;
+        font-family:Inter,system-ui,sans-serif;--team:{{ c.home.color }};--team2:{{ c.away.color }}}
+  .layer{position:absolute;inset:0}
+  .sky{background:var(--sky)}
+  .tod-night{--sky:radial-gradient(120% 70% at 50% 0%,#1b2a4a 0%,#0b1220 55%,#05070d 100%)}
+  .tod-dusk{--sky:linear-gradient(180deg,#2b1d4a 0%,#7a3b5c 32%,#e07a47 58%,#2a2238 100%)}
+  .tod-day{--sky:linear-gradient(180deg,#3f8fdc 0%,#7cb9ea 45%,#c9e2f5 70%,#dfe9f2 100%)}
+  .gloom .sky{filter:saturate(.35) brightness(.62) contrast(1.05)}
+  .storm .sky{filter:saturate(.25) brightness(.42) contrast(1.1)}
+
+  svg.stadium{position:absolute;left:0;width:100%}
+  .field-wrap{position:absolute;perspective:var(--persp);perspective-origin:50% 0%}
+  .field-plane{width:100%;transform-origin:50% 100%;transform:rotateX(var(--tilt));box-shadow:0 30px 60px rgba(0,0,0,.45)}
+  .field-plane svg{display:block;width:100%;height:auto}
+  canvas.wx{position:absolute;inset:0;pointer-events:none}
+  .flash{position:absolute;inset:0;background:#e8eeff;opacity:0;pointer-events:none;mix-blend-mode:screen}
+  .vignette{background:radial-gradient(130% 90% at 50% 45%,rgba(0,0,0,0) 45%,rgba(0,0,0,.55) 100%);pointer-events:none}
+  .shade{pointer-events:none}
+
+  /* Panels */
+  .panel{position:absolute;background:linear-gradient(160deg,rgba(9,14,26,.86),rgba(9,14,26,.70));
+         border:1px solid rgba(255,255,255,.12);border-radius:22px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+         box-shadow:0 20px 50px rgba(0,0,0,.45)}
+  .kicker{font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#93c5fd}
+  .matchup{display:flex;align-items:center;font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;letter-spacing:.01em;line-height:1}
+  .matchup img{object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+  .matchup .at{color:#94a3b8;font-weight:600}
+  .venue{color:#cbd5e1;font-weight:500}
+  .temp{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;line-height:.85;letter-spacing:-.01em}
+  .temp sup{font-size:.45em;vertical-align:top;position:relative;top:.12em;margin-left:.02em}
+  .cond{color:#e2e8f0;font-weight:600}
+  .feels{color:#94a3b8;font-weight:500}
+  .stats{display:grid;grid-template-columns:1fr 1fr}
+  .stat{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);border-radius:16px}
+  .stat .lab{font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#94a3b8}
+  .stat .val{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;line-height:1}
+  .stat .val small{font-family:Inter,sans-serif;font-weight:600;color:#cbd5e1}
+  .stat .sub{color:#cbd5e1;font-weight:600}
+  .hot{color:#fbbf24}.warn{color:#fb923c}.alert{color:#f87171}.cool{color:#7dd3fc}
+  .brand{position:absolute;display:flex;align-items:center;font-weight:800;letter-spacing:.02em}
+  .brand .msw{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;letter-spacing:.03em}
+  .brand .msw b{color:#60a5fa}
+  .brand .dot{color:#64748b}
+  .brand .handle{color:#e2e8f0;font-weight:600}
+  .note{color:#e2e8f0;font-weight:600}
+
+  /* ── Size: X landscape 1200x675 ─────────────────────────────────── */
+  .size-x{--persp:900px;--tilt:58deg}
+  .size-x svg.stadium{top:150px;height:250px}
+  .size-x .field-wrap{left:460px;top:268px;width:700px}
+  .size-x .panel{left:34px;top:34px;width:430px;bottom:34px;padding:28px 28px 24px}
+  .size-x .kicker{font-size:13px}
+  .size-x .matchup{gap:12px;font-size:56px;margin-top:14px}
+  .size-x .matchup img{width:54px;height:54px}
+  .size-x .matchup .at{font-size:30px}
+  .size-x .venue{font-size:15px;margin-top:10px}
+  .size-x .wxrow{display:flex;align-items:flex-end;gap:16px;margin-top:22px}
+  .size-x .temp{font-size:120px}
+  .size-x .cond{font-size:20px}
+  .size-x .feels{font-size:15px;margin-top:4px}
+  .size-x .stats{gap:12px;margin-top:22px}
+  .size-x .stat{padding:14px 16px}
+  .size-x .stat .lab{font-size:11px}
+  .size-x .stat .val{font-size:46px;margin-top:6px}
+  .size-x .stat .val small{font-size:18px}
+  .size-x .stat .sub{font-size:13px;margin-top:4px}
+  .size-x .brand{right:34px;bottom:28px;gap:12px;font-size:16px}
+  .size-x .brand .msw{font-size:30px}
+  .size-x .note{font-size:20px;margin-top:26px;line-height:1.35}
+
+  /* ── Realistic, X landscape: info panel ~45% of the card, lighter
+        glass so the rain scene shows through it (Kevin, 2026-11-28). ── */
+  .style-real.size-x .panel{left:30px;top:30px;bottom:30px;width:530px;padding:32px 34px 28px;
+        background:linear-gradient(160deg,rgba(8,12,22,.62),rgba(8,12,22,.42));backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  .style-real.size-x .kicker{font-size:15px}
+  .style-real.size-x .matchup{gap:14px;font-size:70px;margin-top:16px}
+  .style-real.size-x .matchup img{width:64px;height:64px}
+  .style-real.size-x .matchup .at{font-size:36px}
+  .style-real.size-x .venue{font-size:17px;margin-top:12px}
+  .style-real.size-x .wxrow{gap:20px;margin-top:22px}
+  .style-real.size-x .temp{font-size:150px}
+  .style-real.size-x .cond{font-size:24px}
+  .style-real.size-x .feels{font-size:17px}
+  .style-real.size-x .stats{gap:14px;margin-top:22px}
+  .style-real.size-x .stat{padding:16px 18px;background:rgba(255,255,255,.07)}
+  .style-real.size-x .stat .lab{font-size:12px}
+  .style-real.size-x .stat .val{font-size:56px}
+  .style-real.size-x .stat .val small{font-size:21px}
+  .style-real.size-x .stat .sub{font-size:15px}
+  .style-real.size-x .brand{right:30px;top:30px;bottom:auto;gap:12px;padding:10px 18px;border-radius:999px;
+        background:rgba(8,12,22,.18);border:1px solid rgba(255,255,255,.06);text-shadow:0 1px 8px rgba(0,0,0,.75),0 0 2px rgba(0,0,0,.6)}
+  .style-real.size-x .brand .msw{font-size:26px}
+  .style-real.size-x .brand .handle{font-size:14px}
+  .style-real .temp,.style-real .matchup,.style-real .stat .val{text-shadow:0 2px 12px rgba(0,0,0,.45)}
+  /* Minimal (style=min): no date/kickoff line, no stadium line; the rest
+     is centered in the panel so it doesn't hug the top. */
+  .style-min.size-x .panel{top:50%;bottom:auto;transform:translateY(-50%);width:500px;padding:30px 32px 28px}
+  .style-min.size-x .matchup{margin-top:0}
+
+  /* ── Size: square 1080x1080 ──────────────────────────────────────── */
+  .size-square{--persp:1000px;--tilt:58deg}
+  .size-square svg.stadium{top:250px;height:300px}
+  .size-square .field-wrap{left:90px;top:395px;width:900px}
+  .size-square .panel.top{left:40px;right:40px;top:40px;padding:26px 30px}
+  .size-square .panel.bot{left:40px;right:40px;bottom:110px;padding:24px 26px}
+  .size-square .kicker{font-size:15px}
+  .size-square .matchup{gap:16px;font-size:72px;margin-top:12px}
+  .size-square .matchup img{width:70px;height:70px}
+  .size-square .matchup .at{font-size:38px}
+  .size-square .venue{font-size:18px;margin-top:10px}
+  .size-square .botgrid{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center}
+  .size-square .temp{font-size:150px}
+  .size-square .cond{font-size:22px;margin-top:6px}
+  .size-square .feels{font-size:16px;margin-top:2px}
+  .size-square .stats{gap:14px}
+  .size-square .stat{padding:16px 18px}
+  .size-square .stat .lab{font-size:12px}
+  .size-square .stat .val{font-size:56px;margin-top:6px}
+  .size-square .stat .val small{font-size:20px}
+  .size-square .stat .sub{font-size:14px;margin-top:4px}
+  .size-square .brand{left:40px;right:40px;bottom:38px;justify-content:space-between;font-size:20px}
+  .size-square .brand .msw{font-size:38px}
+  .size-square .note{font-size:24px}
+
+  /* ── Size: story 1080x1920 ───────────────────────────────────────── */
+  .size-story{--persp:1100px;--tilt:57deg}
+  .size-story svg.stadium{top:560px;height:380px}
+  .size-story .field-wrap{left:40px;top:740px;width:1000px}
+  .size-story .panel.top{left:56px;right:56px;top:90px;padding:36px 40px}
+  .size-story .panel.bot{left:56px;right:56px;bottom:190px;padding:36px 36px}
+  .size-story .kicker{font-size:20px}
+  .size-story .matchup{gap:20px;font-size:96px;margin-top:16px}
+  .size-story .matchup img{width:92px;height:92px}
+  .size-story .matchup .at{font-size:48px}
+  .size-story .venue{font-size:24px;margin-top:14px}
+  .size-story .botgrid{display:grid;grid-template-columns:auto 1fr;gap:30px;align-items:center}
+  .size-story .temp{font-size:220px}
+  .size-story .cond{font-size:30px;margin-top:8px}
+  .size-story .feels{font-size:22px;margin-top:4px}
+  .size-story .stats{gap:18px;margin-top:28px}
+  .size-story .stat{padding:22px 24px}
+  .size-story .stat .lab{font-size:16px}
+  .size-story .stat .val{font-size:78px;margin-top:8px}
+  .size-story .stat .val small{font-size:26px}
+  .size-story .stat .sub{font-size:19px;margin-top:6px}
+  .size-story .brand{left:56px;right:56px;bottom:80px;justify-content:space-between;font-size:26px}
+  .size-story .brand .msw{font-size:52px}
+  .size-story .note{font-size:32px}
+</style>
+</head>
+<body>
+<div class="bar">
+  {% for s in sizes %}<a href="{{ base_path }}?size={{ s }}&style={{ style }}" class="{% if s == size %}on{% endif %}">{{ {"x": "X / landscape", "square": "Square", "story": "Story / vertical"}[s] }}</a>{% endfor %}
+  <span style="width:14px"></span>
+  <a href="{{ base_path }}?size={{ size }}&style=real" class="{% if style == 'real' %}on{% endif %}">Realistic</a>
+  <a href="{{ base_path }}?size={{ size }}&style=min" class="{% if style == 'min' %}on{% endif %}">Minimal</a>
+  <a href="{{ base_path }}?size={{ size }}&style=art" class="{% if style == 'art' %}on{% endif %}">Illustrated</a>
+  <a href="/social/nfl">All games</a>
+  <div class="hint">{% if style in ['real', 'min'] %}Screenshot the card below.{% else %}Screenshot the card below. Weather animates, so grab whenever it looks best (or screen-record it for a video post).{% endif %}</div>
+</div>
+
+<div class="stage"><div id="fitbox"><div class="fit" id="fit">
+<div class="card {% if style in ['real', 'min'] %}style-real{% else %}style-art{% endif %} style-{{ style }} size-{{ size }} tod-{{ c.tod }} {% if c.effect in ['rain','downpour','snow','flurries','fog'] %}gloom{% endif %} {% if c.effect == 'storm' %}storm{% endif %}" id="card">
+  {% if style in ['real', 'min'] %}
+  <canvas class="layer" id="scene" width="{{ w }}" height="{{ h }}"></canvas>
+  {% else %}
+  <div class="layer sky"></div>
+
+  {# ── Far stands: original illustration. Two tiers, a fascia band in the
+       home team's color, light towers, and a crowd painted by JS. ── #}
+  <svg class="stadium" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="upper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2433"/><stop offset="1" stop-color="#2a3546"/></linearGradient>
+      <linearGradient id="lower" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#253043"/><stop offset="1" stop-color="#3a4658"/></linearGradient>
+      <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#1e293b"/></linearGradient>
+      <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fffbe8" stop-opacity="1"/><stop offset=".25" stop-color="#fff3c4" stop-opacity=".55"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></radialGradient>
+    </defs>
+    {% if c.roof == 'fixed_dome' %}
+      <path d="M-20,150 C200,-20 1000,-20 1220,150 L1220,300 L-20,300 Z" fill="#1c2535"/>
+      <path d="M-20,150 C200,-20 1000,-20 1220,150" fill="none" stroke="#475569" stroke-width="4"/>
+      {% for i in range(1,12) %}<path d="M{{ i*100 }},{{ 40 if i in [5,6,7] else (60 if i in [4,8] else 95) }} L{{ i*100 }},150" stroke="#2f3b4f" stroke-width="3"/>{% endfor %}
+    {% endif %}
+    <path d="M-20,70 L1220,70 L1220,150 L-20,150 Z" fill="url(#upper)"/>
+    <rect x="-20" y="150" width="1240" height="14" fill="var(--team)"/>
+    <rect x="-20" y="164" width="1240" height="3" fill="rgba(255,255,255,.25)"/>
+    <path d="M-20,167 L1220,167 L1220,262 L-20,262 Z" fill="url(#lower)"/>
+    <rect x="-20" y="262" width="1240" height="38" fill="url(#wall)"/>
+    <rect x="-20" y="262" width="1240" height="3" fill="rgba(255,255,255,.18)"/>
+    <g id="crowd"></g>
+    {% if c.roof != 'fixed_dome' %}
+      {% for x in [120, 440, 760, 1080] %}
+        <g>
+          <rect x="{{ x-3 }}" y="8" width="6" height="66" fill="#0b1220"/>
+          <rect x="{{ x-34 }}" y="0" width="68" height="20" rx="3" fill="#0f172a"/>
+          {% for k in range(6) %}<circle cx="{{ x-28+k*11.2 }}" cy="10" r="3.6" fill="#fffbe8"/>{% endfor %}
+          {% if c.tod != 'day' %}<circle cx="{{ x }}" cy="10" r="120" fill="url(#glow)" opacity=".75"/>{% endif %}
+        </g>
+      {% endfor %}
+    {% endif %}
+  </svg>
+
+  {# ── The field, drawn top-down and tilted into 3D with CSS. The wind
+       arrow lives on this plane so it lies flat on the turf. ── #}
+  <div class="field-wrap"><div class="field-plane">
+    <svg viewBox="0 0 1200 533" aria-hidden="true">
+      <defs>
+        <pattern id="mow" width="100" height="533" patternUnits="userSpaceOnUse">
+          <rect width="50" height="533" fill="#2f7a3a"/><rect x="50" width="50" height="533" fill="#2a6f35"/>
+        </pattern>
+        <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>
+      </defs>
+      <rect width="1200" height="533" fill="url(#mow)"/>
+      <rect x="0" y="0" width="100" height="533" fill="var(--team2)" opacity=".92"/>
+      <rect x="1100" y="0" width="100" height="533" fill="var(--team)" opacity=".92"/>
+      <text x="50" y="266" fill="#fff" fill-opacity=".85" font-family="Barlow Condensed,Inter,sans-serif" font-weight="800" font-size="62" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 50 266)" letter-spacing="8">{{ c.away.abbrev }}</text>
+      <text x="1150" y="266" fill="#fff" fill-opacity=".85" font-family="Barlow Condensed,Inter,sans-serif" font-weight="800" font-size="62" text-anchor="middle" dominant-baseline="middle" transform="rotate(90 1150 266)" letter-spacing="8">{{ c.home.abbrev }}</text>
+      <rect x="2" y="2" width="1196" height="529" fill="none" stroke="#fff" stroke-width="5"/>
+      {% for i in range(0,11) %}<line x1="{{ 100+i*100 }}" y1="0" x2="{{ 100+i*100 }}" y2="533" stroke="#fff" stroke-opacity="{{ '.95' if i in [0,10] else '.75' }}" stroke-width="{{ 5 if i in [0,10] else 3 }}"/>{% endfor %}
+      {% for i in range(0,50) %}{% set x = 100 + i*20 + 20 %}{% if x < 1100 %}<line x1="{{ x }}" y1="8" x2="{{ x }}" y2="20" stroke="#fff" stroke-opacity=".6" stroke-width="2"/><line x1="{{ x }}" y1="513" x2="{{ x }}" y2="525" stroke="#fff" stroke-opacity=".6" stroke-width="2"/><line x1="{{ x }}" y1="200" x2="{{ x }}" y2="210" stroke="#fff" stroke-opacity=".5" stroke-width="2"/><line x1="{{ x }}" y1="323" x2="{{ x }}" y2="333" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>{% endif %}{% endfor %}
+      {% for n in [10,20,30,40,50,40,30,20,10] %}<text x="{{ 200 + loop.index0*100 }}" y="470" fill="#fff" fill-opacity=".7" font-family="Barlow Condensed,Inter,sans-serif" font-weight="700" font-size="44" text-anchor="middle">{{ n }}</text>{% endfor %}
+      <circle cx="600" cy="266" r="44" fill="var(--team)" opacity=".55"/>
+      {% if c.effect in ['snow'] %}<rect width="1200" height="533" fill="#f1f5f9" opacity=".55"/>{% elif c.effect == 'flurries' %}<rect width="1200" height="533" fill="#f1f5f9" opacity=".18"/>{% elif c.effect in ['rain','downpour','storm'] %}<rect width="1200" height="533" fill="#0b1220" opacity=".18"/>{% endif %}
+      <rect width="1200" height="533" fill="url(#shine)"/>
+
+      {% if c.arrow_angle is not none and c.state == 'ok' %}
+        {% set acol = '#f87171' if (c.wind or 0) >= 25 else ('#fbbf24' if (c.wind or 0) >= 18 else '#ffffff') %}
+        <g transform="rotate({{ c.arrow_angle }} 600 266)">
+          {# moving wind streaks along the arrow #}
+          {% for k in range(7) %}
+            <line x1="{{ 120 + (k*137)%300 }}" y1="{{ 120 + k*48 }}" x2="{{ 260 + (k*137)%300 }}" y2="{{ 120 + k*48 }}" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round">
+              <animateTransform attributeName="transform" type="translate" from="-200 0" to="900 0" dur="{{ 2.2 + (k%3)*0.5 }}s" begin="{{ k*0.31 }}s" repeatCount="indefinite"/>
+            </line>
+          {% endfor %}
+          <path d="M330,266 L800,266" stroke="#0b1220" stroke-opacity=".55" stroke-width="44" stroke-linecap="round"/>
+          <path d="M330,266 L800,266" stroke="{{ acol }}" stroke-width="30" stroke-linecap="round"/>
+          <path d="M790,196 L905,266 L790,336 Z" fill="#0b1220" fill-opacity=".55" transform="translate(6,0)"/>
+          <path d="M790,206 L895,266 L790,326 Z" fill="{{ acol }}"/>
+        </g>
+      {% endif %}
+    </svg>
+  </div></div>
+
+  <canvas class="wx" id="wx"></canvas>
+  <div class="flash" id="flash"></div>
+  <div class="layer vignette"></div>
+  {% endif %}
+
+  {# ── Text ── #}
+  {% macro stats_block() %}
+    <div class="stats">
+      <div class="stat">
+        <div class="lab">Wind</div>
+        <div class="val {% if (c.wind or 0) >= 25 %}alert{% elif (c.wind or 0) >= 18 %}warn{% endif %}">{{ c.wind }}<small> mph</small></div>
+        {% set gst = c.gust_all if style == 'min' else c.gust %}
+        <div class="sub">{% if c.wind_from %}From the {{ c.wind_from }}{% endif %}{% if gst %}{% if c.wind_from %} · {% endif %}gusts {{ gst }}{% endif %}</div>
+        {% if c.wind_label and (c.wind or 0) >= 8 %}<div class="sub" style="color:#93c5fd">{{ c.wind_label }}</div>{% endif %}
+      </div>
+      <div class="stat">
+        <div class="lab">{% if c.effect in ['snow','flurries'] %}Snow{% else %}Rain{% endif %} chance</div>
+        <div class="val {% if (c.pct or 0) >= 60 %}alert{% elif (c.pct or 0) >= 30 %}warn{% endif %}">{{ c.pct }}<small>%</small></div>
+        <div class="sub">During the game</div>
+      </div>
+    </div>
+  {% endmacro %}
+  {% macro head_block() %}
+    {% if style != 'min' %}<div class="kicker">{{ c.sport }} weather · {{ c.date_label }} · {{ c.kickoff_label }}</div>{% endif %}
+    <div class="matchup">
+      {% if c.away.logo %}<img src="{{ c.away.logo }}" alt="" crossorigin="anonymous">{% endif %}<span>{{ c.away.abbrev }}</span>
+      <span class="at">at</span>
+      {% if c.home.logo %}<img src="{{ c.home.logo }}" alt="" crossorigin="anonymous">{% endif %}<span>{{ c.home.abbrev }}</span>
+    </div>
+    {% if style != 'min' %}<div class="venue">{{ c.venue }}{% if c.city %} · {{ c.city }}{% endif %}{% if c.roof == 'retractable' %} · Retractable roof{% endif %}</div>{% endif %}
+  {% endmacro %}
+  {% macro temp_block() %}
+    <div>
+      <div class="temp">{{ c.temp }}<sup>°F</sup></div>
+    </div>
+    <div>
+      <div class="cond">{{ c.conditions }}</div>
+      {% if c.feels is not none and c.feels != c.temp %}<div class="feels">Feels like {{ c.feels }}°</div>{% endif %}
+    </div>
+  {% endmacro %}
+  {% macro special_note() %}
+    {% if c.state == 'indoor' %}<div class="note">Indoor stadium.<br>Weather won't be a factor.</div>
+    {% elif c.state == 'pending' %}<div class="note">Forecast posts about a week before kickoff.</div>{% endif %}
+  {% endmacro %}
+
+  {% if size == 'x' %}
+    <div class="panel">
+      {{ head_block() }}
+      {% if c.state == 'ok' %}
+        <div class="wxrow">{{ temp_block() }}</div>
+        {{ stats_block() }}
+      {% else %}{{ special_note() }}{% endif %}
+    </div>
+  {% else %}
+    <div class="panel top">{{ head_block() }}</div>
+    <div class="panel bot">
+      {% if c.state == 'ok' %}
+        <div class="botgrid">
+          <div class="temp">{{ c.temp }}<sup>°F</sup></div>
+          <div><div class="cond">{{ c.conditions }}</div>{% if c.feels is not none and c.feels != c.temp %}<div class="feels">Feels like {{ c.feels }}°</div>{% endif %}</div>
+        </div>
+        <div style="margin-top:{{ '18px' if size == 'square' else '0' }}">{{ stats_block() }}</div>
+      {% else %}{{ special_note() }}{% endif %}
+    </div>
+  {% endif %}
+
+  <div class="brand">
+    <span class="msw">MySports<b>Weather</b>.com</span>
+    <span class="dot">·</span>
+    <span class="handle">@KevinRothWx on X</span>
+  </div>
+</div>
+</div></div></div>
+
+{% if style in ['real', 'min'] %}{% include "social/_real_scene.html" %}{% endif %}
+<script>
+(function () {
+  var C = {{ c_json|safe }};
+  var card = document.getElementById("card");
+  var W = card.offsetWidth, H = card.offsetHeight;
+
+  // Fit the card to the window for viewing; screenshots stay sharp.
+  function fit() {
+    var avail = Math.min(window.innerWidth - 24, 1400);
+    var s = Math.min(1, avail / W, Math.max(.2, (window.innerHeight - 110) / H));
+    document.getElementById("fit").style.transform = "scale(" + s + ")";
+    var box = document.getElementById("fitbox");
+    box.style.width = (W * s) + "px"; box.style.height = (H * s) + "px";
+  }
+  fit(); window.addEventListener("resize", fit);
+
+  if (document.getElementById("scene")) {
+    var draw = function () { try { renderRealScene(document.getElementById("scene"), C, "{{ size }}"); } catch (e) { console.error(e); } };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw); else draw();
+    return;   // realistic style is a still; no animation below
+  }
+
+  // ── Crowd: thousands of tiny heads in muted colors plus team colors ──
+  (function crowd() {
+    var g = document.getElementById("crowd"); if (!g) return;
+    var ns = "http://www.w3.org/2000/svg", pal = ["#64748b","#94a3b8","#475569","#cbd5e1","#334155", C.home.color, C.home.color, C.away.color];
+    var rnd = mulberry(7), frag = document.createDocumentFragment();
+    function band(y0, y1, step, r) {
+      for (var y = y0; y < y1; y += step) for (var x = -10; x < 1210; x += step) {
+        var c = document.createElementNS(ns, "rect");
+        c.setAttribute("x", (x + rnd() * step * .6).toFixed(1)); c.setAttribute("y", (y + rnd() * 2).toFixed(1));
+        c.setAttribute("width", r); c.setAttribute("height", r * 1.15);
+        c.setAttribute("fill", pal[Math.floor(rnd() * pal.length)]); c.setAttribute("opacity", (0.35 + rnd() * .45).toFixed(2));
+        frag.appendChild(c);
+      }
+    }
+    band(76, 146, 7, 3.2); band(172, 258, 8, 3.8);
+    g.appendChild(frag);
+  })();
+
+  function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  // ── Weather canvas ──
+  var cv = document.getElementById("wx"), ctx = cv.getContext("2d");
+  cv.width = W; cv.height = H;
+  var fx = C.effect, wind = C.wind || 0;
+  // Screen drift: the along-field part of the wind pushes left/right.
+  var along = (C.arrow_angle == null) ? 0.6 : Math.cos(C.arrow_angle * Math.PI / 180);
+  var drift = Math.max(-1, Math.min(1, along * wind / 20));
+  var unit = Math.min(W, H) / 1000;
+  var parts = [], R = Math.random;
+
+  function make(n, kind) {
+    for (var i = 0; i < n; i++) parts.push(spawn(kind, true));
+  }
+  function spawn(kind, anywhere) {
+    var p = { k: kind, x: R() * W * 1.2 - W * .1, y: anywhere ? R() * H : -20 - R() * 60 };
+    if (kind === "rain") { p.l = (16 + R() * 18) * unit * 1.4; p.v = (16 + R() * 10) * unit * 1.4; p.a = .25 + R() * .35; }
+    if (kind === "heavy") { p.l = (26 + R() * 30) * unit * 1.4; p.v = (24 + R() * 12) * unit * 1.4; p.a = .3 + R() * .4; }
+    if (kind === "snow") { p.r = (1.4 + R() * 3.4) * unit * 1.6; p.v = (0.8 + R() * 1.6) * unit * 1.6; p.ph = R() * 6.28; p.a = .55 + R() * .45; }
+    if (kind === "streak") { p.y = R() * H; p.x = anywhere ? R() * W : (drift >= 0 ? -200 : W + 200); p.l = (60 + R() * 160) * unit * 1.5; p.v = (14 + R() * 16) * unit * 1.5 * (drift >= 0 ? 1 : -1); p.a = .08 + R() * .16; }
+    if (kind === "fog") { p.y = H * (.35 + R() * .55); p.r = (220 + R() * 320) * unit * 1.5; p.v = (0.2 + R() * .5) * unit; p.a = .05 + R() * .07; }
+    return p;
+  }
+
+  if (fx === "rain") make(260, "rain");
+  if (fx === "downpour") { make(700, "heavy"); }
+  if (fx === "storm") { make(620, "heavy"); }
+  if (fx === "snow") make(420, "snow");
+  if (fx === "flurries") make(140, "snow");
+  if (fx === "fog") make(14, "fog");
+  if (fx === "wind" || wind >= 15) make(fx === "wind" ? 70 : 28, "streak");
+
+  var t = 0;
+  function step() {
+    ctx.clearRect(0, 0, W, H);
+    t += 1;
+    // mist band for heavy rain / snow
+    if (fx === "downpour" || fx === "storm") { var g = ctx.createLinearGradient(0, H * .45, 0, H); g.addColorStop(0, "rgba(200,210,225,0)"); g.addColorStop(1, "rgba(200,210,225,.20)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+    if (fx === "snow") { var g2 = ctx.createLinearGradient(0, 0, 0, H); g2.addColorStop(0, "rgba(230,236,245,.10)"); g2.addColorStop(1, "rgba(230,236,245,.22)"); ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H); }
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (p.k === "rain" || p.k === "heavy") {
+        var dx = drift * p.l * .55 + .12 * p.l;
+        ctx.strokeStyle = "rgba(210,225,245," + p.a + ")"; ctx.lineWidth = (p.k === "heavy" ? 1.6 : 1.2) * unit * 1.4;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + dx, p.y + p.l); ctx.stroke();
+        p.y += p.v; p.x += dx * (p.v / p.l);
+        if (p.y > H + 20) parts[i] = spawn(p.k, false);
+      } else if (p.k === "snow") {
+        p.ph += .02; p.y += p.v; p.x += Math.sin(p.ph) * .6 * unit + drift * 2.2 * unit;
+        ctx.fillStyle = "rgba(255,255,255," + p.a + ")"; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+        if (p.y > H + 10 || p.x < -40 || p.x > W + 40) parts[i] = spawn("snow", false);
+      } else if (p.k === "streak") {
+        var gr = ctx.createLinearGradient(p.x, 0, p.x + p.l, 0); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(.5, "rgba(255,255,255," + p.a + ")"); gr.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.strokeStyle = gr; ctx.lineWidth = 2 * unit * 1.3; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(p.x + p.l / 2, p.y - 6 * unit, p.x + p.l, p.y); ctx.stroke();
+        p.x += p.v; if (p.x > W + 300 || p.x < -300) parts[i] = spawn("streak", false);
+      } else if (p.k === "fog") {
+        var rg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r); rg.addColorStop(0, "rgba(226,232,240," + p.a + ")"); rg.addColorStop(1, "rgba(226,232,240,0)");
+        ctx.fillStyle = rg; ctx.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); p.x += p.v; if (p.x - p.r > W) p.x = -p.r;
+      }
+    }
+    // Lightning: a bolt held for ~12 frames, with a screen flash.
+    if (fx === "storm" && t % 240 === 40) bolt();
+    if (boltPts && boltTTL > 0) { drawBolt(); boltTTL--; }
+    requestAnimationFrame(step);
+  }
+  var flash = document.getElementById("flash"), boltPts = null, boltTTL = 0;
+  function bolt() {
+    flash.style.transition = "none"; flash.style.opacity = ".5";
+    setTimeout(function () { flash.style.transition = "opacity .8s"; flash.style.opacity = "0"; }, 70);
+    var x = W * (.3 + R() * .5), y = 0; boltPts = [[x, y]];
+    while (y < H * .40) { x += (R() - .5) * 70 * unit; y += (18 + R() * 30) * unit; boltPts.push([x, y]); }
+    boltTTL = 12;
+  }
+  function drawBolt() {
+    ctx.save(); ctx.strokeStyle = "rgba(245,248,255," + (0.35 + boltTTL / 16) + ")"; ctx.lineWidth = 3.2 * unit * 1.4;
+    ctx.shadowColor = "#c7d2fe"; ctx.shadowBlur = 22; ctx.beginPath(); ctx.moveTo(boltPts[0][0], boltPts[0][1]);
+    for (var i = 1; i < boltPts.length; i++) ctx.lineTo(boltPts[i][0], boltPts[i][1]);
+    ctx.stroke(); ctx.restore();
+  }
+  if (fx !== "none") step();
+  // Sun glare on clear days, light flares on clear nights
+  if (fx === "clear") {
+    var gl = document.createElement("div"); gl.className = "layer shade";
+    gl.style.background = C.tod === "day"
+      ? "radial-gradient(40% 40% at 88% 4%, rgba(255,250,220,.75), rgba(255,250,220,0) 70%)"
+      : "radial-gradient(30% 22% at 50% 30%, rgba(255,248,220,.10), rgba(255,248,220,0) 70%)";
+    card.insertBefore(gl, document.getElementById("wx"));
+  }
+})();
+</script>
+</body>
+</html>

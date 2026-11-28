@@ -344,6 +344,14 @@ except Exception as _embed_err:
     print(f"[app.startup] embed not registered: {type(_embed_err).__name__}: {_embed_err}", flush=True)
 
 
+# Social forecast cards (2026-11-28). Hidden /social pages; see social.py.
+try:
+    import social as _social
+    _social.register(app)
+except Exception as _social_err:
+    print(f"[app.startup] social not registered: {type(_social_err).__name__}: {_social_err}", flush=True)
+
+
 # Automatic IndexNow for NEW pages (2026-10-12). Bing flagged that recently
 # published pages weren't being submitted; IndexNow only ran from the manual
 # /admin/indexnow button. See indexnow_auto.py. Guarded like the partner API.
@@ -662,6 +670,8 @@ def _hidden_from_google(path: str) -> bool:
     if p in ("/horse", "/ipl") or p.startswith("/ipl/"):
         return True
     if p == "/embed" or p.startswith("/embed/"):   # partner cards + picker (embed.py), never indexed
+        return True
+    if p == "/social" or p.startswith("/social/"):   # social cards (social.py), never indexed
         return True
     return p.startswith("/ncaaf/stadium/") or p.startswith("/mls/stadium/")
 

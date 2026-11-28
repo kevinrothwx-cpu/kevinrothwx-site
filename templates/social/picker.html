@@ -1,0 +1,43 @@
+<!doctype html>
+{# Hidden picker for social cards (social.py). noindex, not linked. #}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Social cards | MySportsWeather</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#0b0f17;color:#e2e8f0}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 16px 60px}
+  .kicker{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#93c5fd}
+  h1{font-size:26px;margin:6px 0 4px;color:#fff}
+  p.lede{color:#94a3b8;margin:0 0 20px}
+  h2{font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:#94a3b8;margin:26px 0 10px}
+  a.g{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;margin-bottom:8px;border:1px solid #1e293b;border-radius:10px;background:#111827;color:#fff;text-decoration:none}
+  a.g:hover{border-color:#3b82f6}
+  .m{font-weight:700}.w{color:#94a3b8;font-size:13px}
+  .tag{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;border:1px solid #334155;border-radius:999px;padding:3px 8px;white-space:nowrap}
+  .empty{color:#94a3b8;border:1px dashed #334155;border-radius:10px;padding:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">MySportsWeather · Social</div>
+  <h1>Forecast cards for social</h1>
+  <p class="lede">Pick a game, choose a size, and screenshot the card.</p>
+  {% if missing %}<div class="empty" style="margin-bottom:16px">That game isn't on the slate anymore.</div>{% endif %}
+  {% for label, items in groups %}
+    <h2>{{ label }}</h2>
+    {% for g in items %}
+      <a class="g" href="{{ g.url }}">
+        <span><span class="m">{{ g.away }} at {{ g.home }}</span><br><span class="w">{{ g.when }} · {{ g.venue }}</span></span>
+        {% if g.dome %}<span class="tag">Dome</span>{% elif not g.has_fc %}<span class="tag">Forecast soon</span>{% endif %}
+      </a>
+    {% endfor %}
+  {% else %}
+    {% if not missing %}<div class="empty">No NFL games in the window right now.</div>{% endif %}
+  {% endfor %}
+</div>
+</body>
+</html>

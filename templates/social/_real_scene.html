@@ -1,0 +1,321 @@
+{# Realistic still scene for social cards (style=real). Included by
+   social/card.html. Draws one frame on <canvas id="scene">: sky and
+   clouds, a curved stadium bowl with a blurred crowd, floodlights with
+   bloom, a perspective-correct field (texture projected row by row, wind
+   arrow painted on the turf), haze, and the weather: depth-layered rain
+   with field splashes and drops on the lens, snow with bokeh, lightning.
+   Seeded random, so the same game always renders the same picture. #}
+<script>
+function renderRealScene(cv, C, size) {
+  var W = cv.width, H = cv.height, ctx = cv.getContext("2d");
+  var seed = 0; for (var i = 0; i < (C.home.abbrev + C.away.abbrev).length; i++) seed = seed * 31 + (C.home.abbrev + C.away.abbrev).charCodeAt(i);
+  var R = (function (a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })(seed || 7);
+  var fx = C.effect, tod = C.tod;
+  var wet = fx === "rain" || fx === "downpour" || fx === "storm";
+  var snowy = fx === "snow" || fx === "flurries";
+  var dark = wet || snowy || fx === "fog";
+  var u = Math.min(W, H) / 1000;
+  // Draw into an offscreen layer, then composite it once (blurred if asked).
+  // Blurring each stroke separately is far too slow.
+  function offscreen(fn, blur) {
+    var o = document.createElement("canvas"); o.width = W; o.height = H;
+    var oc = o.getContext("2d"); fn(oc);
+    ctx.save(); if (blur) ctx.filter = "blur(" + blur + "px)"; ctx.drawImage(o, 0, 0); ctx.restore();
+  }
+
+  // Layout per card shape: horizon, stands, field edges (y), near width, center x
+  var L = {
+    x:      { yh: .17, st: .22, y0: .50, y1: 1.10, wn: 1.55, cx: .72 },
+    square: { yh: .17, st: .21, y0: .42, y1: 1.00, wn: 1.75, cx: .50 },
+    story:  { yh: .17, st: .19, y0: .345, y1: .78, wn: 2.30, cx: .50 }
+  }[size];
+  var yh = L.yh * H, yst = L.st * H, y0 = L.y0 * H, y1 = L.y1 * H, wn = L.wn * W, cx = L.cx * W;
+  function rowWidth(y) { return wn * (y - yh) / (y1 - yh); }
+
+  // ── 1. Sky ──────────────────────────────────────────────────────────
+  var sky = ctx.createLinearGradient(0, 0, 0, y0);
+  if (tod === "night") { sky.addColorStop(0, "#03060d"); sky.addColorStop(.6, "#0b1426"); sky.addColorStop(1, "#1a2438"); }
+  else if (tod === "dusk") { sky.addColorStop(0, "#1d1838"); sky.addColorStop(.45, "#6b3a5a"); sky.addColorStop(.8, "#d9774a"); sky.addColorStop(1, "#f0a868"); }
+  else { sky.addColorStop(0, "#2f78c4"); sky.addColorStop(.55, "#79b3e3"); sky.addColorStop(1, "#d7e7f3"); }
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  if (dark || fx === "wind") {   // overcast deck
+    ctx.fillStyle = tod === "day" ? "rgba(120,130,145,.78)" : "rgba(30,36,48,.75)";
+    if (fx === "storm") ctx.fillStyle = "rgba(18,22,32,.88)";
+    ctx.fillRect(0, 0, W, y0);
+    for (var k = 0; k < 90; k++) {     // cloud lumps
+      var x = R() * W, y = R() * yst * 1.4, r = (60 + R() * 180) * u * 1.4;
+      var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      var c = tod === "day" && fx !== "storm" ? "200,206,214" : (fx === "storm" ? "60,66,80" : "90,98,112");
+      g.addColorStop(0, "rgba(" + c + "," + (.10 + R() * .18) + ")"); g.addColorStop(1, "rgba(" + c + ",0)");
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+
+  // ── 2. Stadium bowl (curved tiers, crowd) ───────────────────────────
+  var bowlTop = yst, bowlBot = y0, sag = (y0 - yst) * .10;
+  function arcY(x, yBase, s) { var t = (x - W / 2) / (W * .9); return yBase - s * (1 - t * t); }  // bowl curves up at center
+  // structure behind stands (roof rim)
+  ctx.fillStyle = tod === "day" && !dark ? "#5b6675" : "#121821";
+  ctx.beginPath(); ctx.moveTo(0, arcY(0, bowlTop, sag) - 26 * u); for (var x = 0; x <= W; x += 20) ctx.lineTo(x, arcY(x, bowlTop, sag) - 26 * u);
+  ctx.lineTo(W, bowlTop + 40 * u); ctx.lineTo(0, bowlTop + 40 * u); ctx.closePath(); ctx.fill();
+  var tiers = [[0, .42], [.47, 1.0]];   // upper and lower deck as fractions of stands height
+  var standsH = bowlBot - bowlTop;
+  for (var ti = 0; ti < tiers.length; ti++) {
+    var a = bowlTop + tiers[ti][0] * standsH, b = bowlTop + tiers[ti][1] * standsH;
+    // seat rows
+    var rows = Math.round((b - a) / (3.2 * u * 1.4));
+    for (var r2 = 0; r2 < rows; r2++) {
+      var yy = a + (b - a) * r2 / rows, sh = tod === "day" && !dark ? 70 + r2 % 2 * 8 : 26 + r2 % 2 * 6;
+      ctx.strokeStyle = "rgb(" + sh + "," + (sh + 4) + "," + (sh + 12) + ")"; ctx.lineWidth = (b - a) / rows + .6;
+      ctx.beginPath(); for (var x2 = 0; x2 <= W; x2 += 24) { var yv = arcY(x2, yy, sag * (1 - (yy - bowlTop) / standsH * .6)); if (x2 === 0) ctx.moveTo(x2, yv); else ctx.lineTo(x2, yv); } ctx.stroke();
+    }
+    // crowd: dense specks, slightly blurred
+    var pal = ["#2b2f36", "#4b5563", "#9ca3af", "#e5e7eb", "#7c2d12", "#1f2937", C.home.color, C.home.color, C.home.color, C.away.color];
+    var n = Math.min(14000, Math.round(W * (b - a) / (10 * u * 1.4)));
+    offscreen(function (oc) {
+      for (var p = 0; p < n; p++) {
+        var px = R() * W, py = a + R() * (b - a);
+        py = arcY(px, py, sag * (1 - (py - bowlTop) / standsH * .6));
+        var s = (2.0 + (py - bowlTop) / standsH * 2.2) * u * 1.4;
+        oc.fillStyle = pal[Math.floor(R() * pal.length)]; oc.globalAlpha = .45 + R() * .45;
+        oc.fillRect(px, py, s, s * 1.2);
+      }
+    }, 0.6 * u * 1.4);
+    // aisles
+    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2 * u * 1.4;
+    for (var ax = -W * .1; ax < W * 1.1; ax += W / 9) { ctx.beginPath(); ctx.moveTo(ax, arcY(ax, a, sag)); ctx.lineTo(W / 2 + (ax - W / 2) * 1.12, b); ctx.stroke(); }
+    // deck fascia in team color with a ribbon-board glow
+    if (ti === 0) {
+      ctx.fillStyle = C.home.color; ctx.beginPath();
+      for (var x3 = 0; x3 <= W; x3 += 20) ctx.lineTo(x3, arcY(x3, b + 2 * u, sag * .8));
+      for (var x4 = W; x4 >= 0; x4 -= 20) ctx.lineTo(x4, arcY(x4, b + 16 * u * 1.4, sag * .8));
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(0, arcY(W / 2, b + 4 * u, sag * .8), W, 2 * u);
+    }
+  }
+  // wall at field level
+  var wallG = ctx.createLinearGradient(0, y0 - 20 * u * 1.4, 0, y0);
+  wallG.addColorStop(0, "#0d121b"); wallG.addColorStop(1, "#1c2432");
+  ctx.fillStyle = wallG; ctx.fillRect(0, y0 - 18 * u * 1.4, W, 18 * u * 1.4 + 1);
+
+  // ── 3. Field texture (top-down), then perspective projection ────────
+  var T = document.createElement("canvas"); T.width = 1200; T.height = 533;
+  var t = T.getContext("2d");
+  var g1 = wet ? "#1f5f2c" : "#2f7d38", g2 = wet ? "#1b5627" : "#296f32";
+  if (tod === "day" && !dark) { g1 = "#3b8f40"; g2 = "#337f38"; }
+  for (var sx = 0; sx < 1200; sx += 50) { t.fillStyle = (sx / 50) % 2 ? g2 : g1; t.fillRect(sx, 0, 50, 533); }
+  t.fillStyle = C.away.color; t.fillRect(0, 0, 100, 533); t.fillStyle = C.home.color; t.fillRect(1100, 0, 100, 533);
+  t.save(); t.fillStyle = "rgba(255,255,255,.85)"; t.font = "800 64px 'Barlow Condensed', Impact, sans-serif"; t.textAlign = "center"; t.textBaseline = "middle";
+  t.translate(50, 266); t.rotate(-Math.PI / 2); t.fillText(C.away.abbrev, 0, 0); t.restore();
+  t.save(); t.fillStyle = "rgba(255,255,255,.85)"; t.font = "800 64px 'Barlow Condensed', Impact, sans-serif"; t.textAlign = "center"; t.textBaseline = "middle";
+  t.translate(1150, 266); t.rotate(Math.PI / 2); t.fillText(C.home.abbrev, 0, 0); t.restore();
+  t.strokeStyle = "rgba(255,255,255,.92)"; t.lineWidth = 6; t.strokeRect(3, 3, 1194, 527);
+  for (var yl = 0; yl <= 10; yl++) { t.lineWidth = (yl === 0 || yl === 10) ? 6 : 3.5; t.globalAlpha = .85; t.beginPath(); t.moveTo(100 + yl * 100, 0); t.lineTo(100 + yl * 100, 533); t.stroke(); }
+  t.globalAlpha = .6; t.lineWidth = 2;
+  for (var hm = 120; hm < 1100; hm += 20) { [[8, 22], [200, 212], [321, 333], [511, 525]].forEach(function (s) { t.beginPath(); t.moveTo(hm, s[0]); t.lineTo(hm, s[1]); t.stroke(); }); }
+  t.globalAlpha = .75; t.fillStyle = "#fff"; t.font = "700 46px 'Barlow Condensed', Impact, sans-serif"; t.textAlign = "center";
+  [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach(function (nn, i) { t.fillText(String(nn), 200 + i * 100, 478); t.save(); t.translate(200 + i * 100, 70); t.rotate(Math.PI); t.fillText(String(nn), 0, 0); t.restore(); });
+  t.globalAlpha = 1;
+  // grass grain
+  var id = t.getImageData(0, 0, 1200, 533), d = id.data;
+  for (var q = 0; q < d.length; q += 4) { var nz = (R() - .5) * 26; d[q] += nz * .5; d[q + 1] += nz; d[q + 2] += nz * .4; }
+  t.putImageData(id, 0, 0);
+  // snow cover / wet sheen on the texture
+  if (fx === "snow") { t.fillStyle = "rgba(240,244,250,.72)"; t.fillRect(0, 0, 1200, 533); for (var sn = 0; sn < 3000; sn++) { t.fillStyle = "rgba(255,255,255," + (R() * .5) + ")"; t.fillRect(R() * 1200, R() * 533, 2 + R() * 6, 1 + R() * 3); } }
+  if (fx === "flurries") { t.fillStyle = "rgba(240,244,250,.20)"; t.fillRect(0, 0, 1200, 533); }
+  // sideline turf beneath and around the field
+  var side = ctx.createLinearGradient(0, y0, 0, H);
+  side.addColorStop(0, wet ? "#18462a" : (fx === "snow" ? "#c9d1dc" : "#24612d")); side.addColorStop(1, wet ? "#0f2f1c" : (fx === "snow" ? "#e5e9ef" : "#1a4a22"));
+  ctx.fillStyle = side; ctx.fillRect(0, y0, W, H - y0);
+  // project, row by row: v = (zf - z) / (zf - zn), z = 1 / (y - yh)
+  var zf = 1 / (y0 - yh), zn = 1 / (y1 - yh);
+  for (var yy2 = Math.floor(y0); yy2 < Math.min(H, Math.ceil(y1)); yy2++) {
+    var z = 1 / (yy2 + .5 - yh), v = (zf - z) / (zf - zn);
+    if (v < 0 || v > 1) continue;
+    var w = rowWidth(yy2 + .5);
+    ctx.drawImage(T, 0, Math.min(532, v * 533), 1200, 1, cx - w / 2, yy2, w, 1.6);
+  }
+
+  // ── 4. Floodlights: rigs on the rim, bloom, light cones ─────────────
+  var lights = [];
+  var lc = size === "x" ? [.18, .42, .66, .9] : [.12, .37, .63, .88];
+  lc.forEach(function (fxp) { lights.push({ x: fxp * W, y: arcY(fxp * W, bowlTop, sag) - 40 * u * 1.4 }); });
+  var lightsOn = tod !== "day" || dark;
+  lights.forEach(function (Lg) {
+    ctx.fillStyle = "#0a0e15"; ctx.fillRect(Lg.x - 46 * u * 1.4, Lg.y - 10 * u * 1.4, 92 * u * 1.4, 24 * u * 1.4);
+    for (var b2 = 0; b2 < 8; b2++) { ctx.fillStyle = lightsOn ? "#fffdf2" : "#cbd5e1"; ctx.beginPath(); ctx.arc(Lg.x - 38 * u * 1.4 + b2 * 10.8 * u * 1.4, Lg.y + 2 * u * 1.4, 3.8 * u * 1.4, 0, 6.283); ctx.fill(); }
+  });
+  if (lightsOn) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    lights.forEach(function (Lg) {
+      var rr = (wet || fx === "fog" ? 300 : 200) * u * 1.4, bg = ctx.createRadialGradient(Lg.x, Lg.y, 0, Lg.x, Lg.y, rr);
+      bg.addColorStop(0, "rgba(255,250,230,.95)"); bg.addColorStop(.08, "rgba(255,245,215,.55)"); bg.addColorStop(.35, "rgba(255,240,200,.12)"); bg.addColorStop(1, "rgba(255,240,200,0)");
+      ctx.fillStyle = bg; ctx.fillRect(Lg.x - rr, Lg.y - rr, rr * 2, rr * 2);
+      // horizontal anamorphic streak
+      var sg = ctx.createLinearGradient(Lg.x - rr, 0, Lg.x + rr, 0); sg.addColorStop(0, "rgba(180,200,255,0)"); sg.addColorStop(.5, "rgba(200,215,255,.35)"); sg.addColorStop(1, "rgba(180,200,255,0)");
+      ctx.fillStyle = sg; ctx.fillRect(Lg.x - rr, Lg.y - 1.5 * u * 1.4, rr * 2, 3 * u * 1.4);
+      // light shafts down to the field, faint, only in rain, snow and fog
+      if (dark && false) {
+        var cg = ctx.createLinearGradient(0, Lg.y, 0, y1); cg.addColorStop(0, "rgba(255,248,225,.16)"); cg.addColorStop(1, "rgba(255,248,225,0)");
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(Lg.x - 20 * u, Lg.y); ctx.lineTo(Lg.x + 20 * u, Lg.y);
+        ctx.lineTo(W / 2 + (Lg.x - W / 2) * .55 + 260 * u * 1.4, y1); ctx.lineTo(W / 2 + (Lg.x - W / 2) * .55 - 260 * u * 1.4, y1); ctx.closePath(); ctx.fill();
+      }
+    });
+    ctx.restore();
+  }
+  // wet turf: light reflections under each rig
+  if (wet && lightsOn) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    lights.forEach(function (Lg) {
+      var rx = W / 2 + (Lg.x - W / 2) * .7, rg = ctx.createLinearGradient(0, y0, 0, y1);
+      rg.addColorStop(0, "rgba(255,250,230,.0)"); rg.addColorStop(.25, "rgba(255,250,230,.14)"); rg.addColorStop(1, "rgba(255,250,230,0)");
+      ctx.fillStyle = rg; ctx.fillRect(rx - 26 * u * 1.4, y0, 52 * u * 1.4, y1 - y0);
+    });
+    ctx.restore();
+  }
+  // daytime: stadium shadow across part of the field
+  if (tod !== "night" && !dark) {
+    ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W * .58, y0); ctx.lineTo(W * .28, y0 + (y1 - y0) * .55); ctx.lineTo(0, y0 + (y1 - y0) * .62); ctx.closePath(); ctx.fill();
+  }
+
+  // ── 5. Atmosphere: haze over distance, darker in bad weather ────────
+  var hz = ctx.createLinearGradient(0, yst, 0, y1);
+  var hc = tod === "day" ? "210,220,232" : "120,132,150";
+  var ha = fx === "fog" ? .55 : (wet ? .28 : (snowy ? .26 : .10));
+  hz.addColorStop(0, "rgba(" + hc + "," + ha + ")"); hz.addColorStop(.55, "rgba(" + hc + "," + (ha * .45) + ")"); hz.addColorStop(1, "rgba(" + hc + ",0)");
+  ctx.fillStyle = hz; ctx.fillRect(0, 0, W, H);
+
+  // ── 5b. Wind arrow floating ~10 ft over the field ─────────────────
+  // Field texture coords (0..1200 across = 120 yd, 0..533 deep) projected
+  // with the same perspective as the turf. Height in feet becomes pixels
+  // using that row's scale (row width covers 360 ft), so the arrow sits at
+  // a believable height everywhere, with its shadow on the grass below.
+  function proj(tx, ty, ft) {
+    var v = ty / 533, z = zf - v * (zf - zn), y = yh + 1 / z, w = rowWidth(y);
+    return [cx - w / 2 + tx / 1200 * w, y - (ft || 0) * w / 360];
+  }
+  if (C.arrow_angle != null && C.state === "ok") {
+    var ang = C.arrow_angle * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang), K = .74;
+    var shape = [[-300, -26], [150, -26], [150, -84], [330, 0], [150, 84], [150, 26], [-300, 26]].map(function (p) {
+      return [600 + (p[0] * ca - p[1] * sa) * K, 266 + (p[0] * sa + p[1] * ca) * K];
+    });
+    var LIFT = 12, THICK = 3.2;
+    var acol = (C.wind || 0) >= 25 ? [239, 68, 68] : ((C.wind || 0) >= 18 || fx === "snow" ? [245, 158, 11] : [248, 250, 252]);
+    function shade(f) { return "rgb(" + Math.round(acol[0] * f) + "," + Math.round(acol[1] * f) + "," + Math.round(acol[2] * f) + ")"; }
+    var base = shape.map(function (p) { return proj(p[0], p[1], 0); });
+    var bot = shape.map(function (p) { return proj(p[0], p[1], LIFT); });
+    var top = shape.map(function (p) { return proj(p[0], p[1], LIFT + THICK); });
+    function poly(pts) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); }
+    // soft shadow on the turf
+    ctx.save(); ctx.filter = "blur(" + (6 * u * 1.4).toFixed(1) + "px)"; ctx.fillStyle = "rgba(0,6,3,.62)"; poly(base); ctx.fill(); ctx.restore();
+    // side walls, far ones first so near walls overlap them
+    var walls = [];
+    for (var e = 0; e < shape.length; e++) {
+      var n2 = (e + 1) % shape.length;
+      walls.push({ q: [bot[e], bot[n2], top[n2], top[e]], depth: (bot[e][1] + bot[n2][1]) / 2 });
+    }
+    walls.sort(function (a, b) { return a.depth - b.depth; });
+    walls.forEach(function (wl) { ctx.fillStyle = shade(.62); poly(wl.q); ctx.fill(); ctx.strokeStyle = "rgba(15,23,42,.35)"; ctx.lineWidth = 1; ctx.stroke(); });
+    // top face with a soft sheen
+    var ys = top.map(function (p) { return p[1]; }), ymin = Math.min.apply(null, ys), ymax = Math.max.apply(null, ys);
+    var face = ctx.createLinearGradient(0, ymin, 0, ymax);
+    face.addColorStop(0, shade(1)); face.addColorStop(1, shade(.86));
+    ctx.fillStyle = face; poly(top); ctx.fill();
+    ctx.strokeStyle = "rgba(15,23,42,.45)"; ctx.lineWidth = 1.5 * u * 1.4; ctx.stroke();
+    // wet sheen: a thin bright line along the near edge of the top face
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 2 * u * 1.4; poly(top); ctx.stroke(); ctx.restore();
+  }
+
+  // ── 6. Weather ──────────────────────────────────────────────────────
+  var along = C.arrow_angle == null ? .5 : Math.cos(C.arrow_angle * Math.PI / 180);
+  var drift = Math.max(-1, Math.min(1, along * (C.wind || 0) / 18));
+  function rainLayer(n, len, width, alpha, blur) {
+    offscreen(function (oc) {
+      oc.lineCap = "round";
+      for (var i2 = 0; i2 < n; i2++) {
+        var x0 = R() * W * 1.2 - W * .1, y00 = R() * H, l = len * (.7 + R() * .6);
+        var bright = lightsOn ? .65 + R() * .35 : .45 + R() * .3;
+        oc.strokeStyle = "rgba(225,235,250," + (alpha * bright) + ")"; oc.lineWidth = width;
+        oc.beginPath(); oc.moveTo(x0, y00); oc.lineTo(x0 + (drift * .55 + .12) * l, y00 + l); oc.stroke();
+      }
+    }, blur);
+  }
+  function splashes(n) {
+    ctx.save();
+    for (var i3 = 0; i3 < n; i3++) {
+      var yy3 = y0 + Math.pow(R(), .7) * (Math.min(H, y1) - y0), sc = (yy3 - yh) / (y1 - yh);
+      var x5 = cx + (R() - .5) * rowWidth(yy3);
+      var rw = (3 + R() * 5) * sc * u * 1.6, rh = rw * .35;
+      ctx.strokeStyle = "rgba(230,240,255," + (.25 + R() * .35) + ")"; ctx.lineWidth = Math.max(.7, sc * 1.4 * u * 1.4);
+      ctx.beginPath(); ctx.ellipse(x5, yy3, rw, rh, 0, Math.PI, 2 * Math.PI); ctx.stroke();      // crown
+      if (R() < .5) { ctx.fillStyle = "rgba(240,245,255,.55)"; for (var dd = 0; dd < 3; dd++) { ctx.beginPath(); ctx.arc(x5 + (R() - .5) * rw * 2, yy3 - rh - R() * rw * 1.2, Math.max(.6, sc * 1.1 * u * 1.4), 0, 6.283); ctx.fill(); } }
+    }
+    ctx.restore();
+  }
+  function lensDrops(n) {
+    for (var i4 = 0; i4 < n; i4++) {
+      var dx = R() * W, dy = R() * H, rr2 = (6 + Math.pow(R(), 2) * 26) * u * 1.4;
+      // refraction: copy a flipped, shrunken patch of the scene into the drop
+      ctx.save(); ctx.beginPath(); ctx.ellipse(dx, dy, rr2, rr2 * (.85 + R() * .2), 0, 0, 6.283); ctx.clip();
+      try { ctx.globalAlpha = .85; ctx.translate(dx, dy); ctx.scale(-1.15, -1.15); ctx.drawImage(cv, dx - rr2 * 4, dy - rr2 * 4, rr2 * 8, rr2 * 8, -rr2, -rr2, rr2 * 2, rr2 * 2); } catch (e) {}
+      ctx.restore();
+      // glass: bright lit rim on the bottom, soft shadow on top, specular dot
+      ctx.save();
+      var rim = ctx.createLinearGradient(0, dy - rr2, 0, dy + rr2);
+      rim.addColorStop(0, "rgba(0,0,0,.28)"); rim.addColorStop(.55, "rgba(255,255,255,0)"); rim.addColorStop(1, "rgba(255,255,255,.45)");
+      ctx.strokeStyle = rim; ctx.lineWidth = Math.max(1, rr2 * .16); ctx.beginPath(); ctx.ellipse(dx, dy, rr2 * .94, rr2 * .87, 0, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.ellipse(dx - rr2 * .35, dy - rr2 * .38, rr2 * .16, rr2 * .11, -.6, 0, 6.283); ctx.fill();
+      ctx.restore();
+      if (R() < .25) {   // a drop that has started to run
+        ctx.strokeStyle = "rgba(220,230,245,.18)"; ctx.lineWidth = rr2 * .35; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(dx, dy); ctx.lineTo(dx + (R() - .5) * rr2, dy + rr2 * (2 + R() * 4)); ctx.stroke();
+      }
+    }
+  }
+  function snowLayer(n, rmin, rmax, alpha, blur) {
+    offscreen(function (oc) {
+      for (var i5 = 0; i5 < n; i5++) {
+        var x6 = R() * W, y6 = R() * H, r6 = (rmin + R() * (rmax - rmin)) * u * 1.4;
+        oc.fillStyle = "rgba(255,255,255," + (alpha * (.6 + R() * .4)) + ")"; oc.beginPath(); oc.arc(x6, y6, r6, 0, 6.283); oc.fill();
+      }
+    }, blur);
+  }
+  function bolt() {
+    var bx = size === "x" ? W * (.52 + R() * .33) : W * (.2 + R() * .6), by = 0, pts = [[bx, by]];
+    while (by < yst + 30 * u) { bx += (R() - .5) * 80 * u; by += (18 + R() * 26) * u * 1.4; pts.push([bx, by]); }
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    var fl = ctx.createRadialGradient(pts[0][0], 0, 0, pts[0][0], 0, W * .6); fl.addColorStop(0, "rgba(190,200,255,.45)"); fl.addColorStop(1, "rgba(190,200,255,0)");
+    ctx.fillStyle = fl; ctx.fillRect(0, 0, W, y0);
+    [[14, "rgba(170,180,255,.25)"], [6, "rgba(220,225,255,.6)"], [2.2, "rgba(255,255,255,1)"]].forEach(function (st) {
+      ctx.strokeStyle = st[1]; ctx.lineWidth = st[0] * u * 1.4; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (var j = 1; j < pts.length; j++) ctx.lineTo(pts[j][0], pts[j][1]); ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  if (fx === "storm") bolt();
+  if (fx === "rain")     { rainLayer(1300, 20 * u * 1.4, 1 * u * 1.4, .38, 0); rainLayer(320, 44 * u * 1.4, 1.8 * u * 1.4, .42, .6 * u); rainLayer(30, 110 * u * 1.4, 4 * u * 1.4, .22, 2.5 * u); splashes(380); lensDrops(18); }
+  if (fx === "downpour" || fx === "storm") { rainLayer(2200, 22 * u * 1.4, 1 * u * 1.4, .4, 0); rainLayer(600, 52 * u * 1.4, 2.2 * u * 1.4, .45, .9 * u); rainLayer(70, 120 * u * 1.4, 5 * u * 1.4, .28, 3 * u); splashes(700); lensDrops(34); }
+  if (fx === "snow")     { snowLayer(1600, .8, 1.8, .85, 0); snowLayer(500, 2, 4, .9, .5 * u); snowLayer(40, 10, 22, .55, 6 * u); }
+  if (fx === "flurries") { snowLayer(420, .8, 2, .8, 0); snowLayer(90, 2, 4, .85, .5 * u); snowLayer(12, 9, 18, .45, 6 * u); }
+  if (fx === "wind" || (C.wind || 0) >= 15) {
+    ctx.save(); ctx.lineCap = "round";
+    for (var w2 = 0; w2 < (fx === "wind" ? 120 : 40); w2++) {
+      var x7 = R() * W, y7 = R() * H, l7 = (80 + R() * 260) * u * 1.4, dir = drift >= 0 ? 1 : -1;
+      var gw = ctx.createLinearGradient(x7, 0, x7 + l7 * dir, 0); gw.addColorStop(0, "rgba(255,255,255,0)"); gw.addColorStop(.5, "rgba(255,255,255," + (.06 + R() * .12) + ")"); gw.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.strokeStyle = gw; ctx.lineWidth = (1 + R() * 2) * u * 1.4; ctx.beginPath(); ctx.moveTo(x7, y7); ctx.quadraticCurveTo(x7 + l7 * dir / 2, y7 - 8 * u, x7 + l7 * dir, y7 + 2 * u); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (fx === "clear" && tod === "day") {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    var sun = ctx.createRadialGradient(W * .92, H * .02, 0, W * .92, H * .02, W * .45); sun.addColorStop(0, "rgba(255,250,225,.75)"); sun.addColorStop(.2, "rgba(255,245,210,.25)"); sun.addColorStop(1, "rgba(255,245,210,0)");
+    ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+
+  // ── 7. Grade: vignette and a touch of contrast ──────────────────────
+  var vg = ctx.createRadialGradient(W / 2, H * .45, Math.min(W, H) * .35, W / 2, H * .45, Math.max(W, H) * .8);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.6)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+}
+</script>
