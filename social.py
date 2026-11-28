@@ -70,13 +70,11 @@ def _effect(short_forecast: str, pct, temp, wind, gust) -> str:
     if ("rain" in sf or "shower" in sf or "drizzle" in sf) and pct >= 25:
         if temp is not None and temp <= 33 and pct >= 40:
             return "snow" if pct >= 60 else "flurries"
-        # Intensity comes from the forecast wording, not the chance: a 99%
-        # chance of "Light Rain" is still light rain (Kevin, 2026-11-28).
-        if "heavy" in sf:
-            return "downpour"
-        if "light" in sf or "drizzle" in sf or "sprinkle" in sf:
-            return "lightrain"
-        return "rain"
+        # Back to chance-based intensity (Kevin preferred the heavier look,
+        # 2026-11-28). The mismatch with NWS wording like "Light Rain" is a
+        # wording question still open; "lightrain" exists in the scene but
+        # nothing selects it right now.
+        return "downpour" if pct >= 65 else "rain"
     if "fog" in sf or "mist" in sf:
         return "fog"
     if (wind or 0) >= 15 or (gust or 0) >= 25:
