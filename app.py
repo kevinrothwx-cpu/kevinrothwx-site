@@ -1440,6 +1440,24 @@ NFL_KICKOFF_2026   = datetime(2026, 9, 10).date()   # Thursday night opener
 NCAAF_KICKOFF_2026 = datetime(2026, 8, 29).date()    # Week 1 Saturday
 
 
+def _precip_label(fc: dict) -> str:
+    """'Rain' / 'Snow' / 'Mix' / 'Ice' for a forecast's precip chance.
+
+    Follows the NWS wording via api.precip_type_from (it already does the
+    temperature fallback for vague text: <=28F snow, 28-33F mix). One fix:
+    that function counts "showers" as a rain word, so "Snow Showers" came
+    out as a mix; snow with no actual rain/sleet word is snow."""
+    try:
+        sf = (fc.get("short_forecast") or "")
+        kind = msw_api.precip_type_from(sf, fc.get("temp"), fc.get("precip_pct"))
+        low = sf.lower()
+        if kind == "mix" and "snow" in low and "rain" not in low and "sleet" not in low:
+            kind = "snow"
+        return {"snow": "Snow", "mix": "Mix", "freezing": "Ice"}.get(kind, "Rain")
+    except Exception:
+        return "Rain"
+
+
 def _nfl_to_wc_shape(g: dict) -> dict:
     """Alias NFL game fields to match worldcup's expected shape so we can
     reuse the wc_cheat_card / wc_summary_panel / wc_hourly_table macros —
@@ -1485,10 +1503,55 @@ def _nfl_to_wc_shape(g: dict) -> dict:
         return result
 
     out["hourly"] = _enrich_periods(g.get("hourly"))
+    # Rain vs snow label for the cards (2026-12-05, Kevin: Denver said "Rain
+    # 54%" when NWS said "Chance Light Snow"). Copy the dict so the cached
+    # forecast (also served to /api/v1) is never mutated.
+    if isinstance(out.get("forecast"), dict):
+        out["forecast"] = dict(out["forecast"])
+        out["forecast"]["precip_label"] = _precip_label(out["forecast"])
     # Also enrich HRRR periods so the slate HRRR toggle shows 12-hr ET times
     if g.get("hrrr_hourly"):
         out["hrrr_hourly"] = _enrich_periods(g.get("hrrr_hourly"))
     return out
+
+
+def _nfl_week_number(games):
+    """Regular-season week number for a slate (2026-12-03).
+
+    The Odds API schedule carries no week, so the dateline only ever said
+    "Regular Season". Week 1 starts the Tuesday after Labor Day (2026: Sept 8,
+    so Thu Dec 3 is Week 13, matching the league). Uses the earliest game, so
+    a Monday slate that only holds MNF still reads as that week. Returns None
+    outside weeks 1-18 (preseason, playoffs) so nothing wrong is shown."""
+    try:
+        days = [datetime.strptime(g.get("kickoff_date_eastern"), "%Y-%m-%d").date()
+                for g in (games or []) if g.get("kickoff_date_eastern")]
+        if not days:
+            return None
+        d = min(days)
+        season = d.year if d.month >= 3 else d.year - 1
+        sept1 = datetime(season, 9, 1).date()
+        labor_day = sept1 + timedelta(days=(0 - sept1.weekday()) % 7)
+        wk = (d - (labor_day + timedelta(days=1))).days // 7 + 1
+        return wk if 1 <= wk <= 18 else None
+    except Exception:
+        return None
+
+
+def _nfl_forecasts_updated_label(meta):
+    """'2:15 PM ET' (or 'Wed 2:15 PM ET' if not today) for the automated
+    forecast refresh. Deliberately about the AUTOMATED data only; Kevin's
+    written notes are not re-stamped by this (Kevin, 2026-12-03)."""
+    try:
+        built = (meta or {}).get("built_at_utc")
+        if not built:
+            return None
+        et = built.astimezone(EASTERN_TZ)
+        if et.date() == datetime.now(EASTERN_TZ).date():
+            return et.strftime("%-I:%M %p ET")
+        return et.strftime("%a %-I:%M %p ET")
+    except Exception:
+        return None
 
 
 @app.route("/nfl")
@@ -1526,6 +1589,8 @@ def nfl_root():
         canonical_path="/nfl",
         has_next_week=bool(next_raw),
         showing_next_week=want_next,
+        nfl_week=_nfl_week_number(src),
+        forecasts_updated=_nfl_forecasts_updated_label(meta),
     )
     resp = Response(html, mimetype="text/html")
     if want_next:

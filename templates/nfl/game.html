@@ -142,7 +142,7 @@
         </div>
         <div class="game-hero__metric">
           <div class="game-hero__icon"><span class="{{ f.precip_pct|precip_color }}" style="font-family:var(--font-serif);font-size:2rem;font-weight:600">{{ f.precip_pct }}%</span></div>
-          <div class="game-hero__value" style="font-size:1.4rem;line-height:1.2;color:var(--ash);font-weight:500;letter-spacing:0">Rain chance</div>
+          <div class="game-hero__value" style="font-size:1.4rem;line-height:1.2;color:var(--ash);font-weight:500;letter-spacing:0">{{ (f.precip_label if f is defined and f and f.precip_label else "Rain") }} chance</div>
           <div class="game-hero__label">Feels like {{ f.feels_like or f.temp }}°</div>
         </div>
       </div>

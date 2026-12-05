@@ -115,7 +115,7 @@
       </div>
       <div class="game-summary__cell">
         <span class="game-summary__primary-value {{ f.precip_pct|precip_color }}">{{ f.precip_pct }}%</span>
-        <span class="game-summary__primary-label">Rain</span>
+        <span class="game-summary__primary-label">{{ f.precip_label or "Rain" }}</span>
       </div>
       {# Wind cell. The "14 mph" value is left exactly as-is whether or not
          there are gusts, so the number never shifts or re-wraps between

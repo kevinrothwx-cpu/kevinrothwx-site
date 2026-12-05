@@ -58,7 +58,7 @@
 
 
 {# Cheat-sheet card for a match #}
-{% macro wc_cheat_card(match, link_to_detail=False) %}
+{% macro wc_cheat_card(match, link_to_detail=False, accent=None) %}
   {% set f = match.forecast %}
   {% set venue = match.venue_meta %}
   {% set date_str = match.kickoff_eastern.strftime("%Y-%m-%d") %}
@@ -67,7 +67,9 @@
   {% else %}
     {% set href = "#match-" ~ match.slug %}
   {% endif %}
-  <a href="{{ href }}" class="cheat-card" data-event-id="{{ match.event_id }}">
+  {# accent: optional color tag (green/yellow/orange/red) that outlines the
+     card. NFL passes Kevin's write-up color (2026-12-05); others pass none. #}
+  <a href="{{ href }}" class="cheat-card{% if accent and accent != 'none' %} cheat-card--accent cheat-card--accent-{{ accent }}{% endif %}" data-event-id="{{ match.event_id }}">
     <div class="cheat-card__rule">
       <span class="cheat-card__time">{{ match.kickoff_eastern_str }}</span>
       <span class="cheat-card__rule-right">
@@ -99,7 +101,7 @@
              only sports whose slate calls wind_gusts.annotate_card_gust ever
              set gust_notable, so this is a no-op for them until they opt in. #}
           <span class="cheat-card__wind">{{ f.wind_speed }} mph{% if f.gust_notable %} <span class="wx-gust-badge">(gusts {{ f.gust|int }})</span>{% endif %}</span>
-          <span class="cheat-card__precip {{ f.precip_pct|precip_color }}">Rain {{ f.precip_pct }}%</span>
+          <span class="cheat-card__precip {{ f.precip_pct|precip_color }}">{{ f.precip_label or "Rain" }} {{ f.precip_pct }}%</span>
         </div>
         <span class="cheat-card__skyicon">{{ weather_icon(f.precip_pct|precip_icon, 28) }}</span>
       </div>

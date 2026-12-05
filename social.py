@@ -143,6 +143,11 @@ def _card_context(raw: dict, date_str: str, slug: str) -> dict:
     else:
         state = "ok"
         effect = _effect(conditions, pct, temp, wind, gust)
+        # The downpour picture is chosen from the rain CHANCE, so the NWS
+        # wording ("Light Rain" at 99%) can contradict it. Kevin's call
+        # (2026-12-03): label every downpour card "Scattered downpours".
+        if effect == "downpour":
+            conditions = "Scattered downpours"
 
     if local_hour >= 18 or local_hour < 6:
         tod = "night"

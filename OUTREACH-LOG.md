@@ -11,6 +11,8 @@ Last updated: 2026-10-09. Kevin has multiple meetings set for the week of Oct 5.
 
 | Outlet | Who | Pitched | Status / next step |
 |---|---|---|---|
+| **VSIN** | (found 12/3, no pitch) | n/a | **LANDED (Week 13).** "Chiefs-Rams Best Bets, NFL Week 13 Weather Forecast and Falling Totals" (vsin.com/the-vsin-daily/...). Cited our rain % + totals table; 2 links to mysportsweather.com homepage, both FOLLOW (checked 12/3). Article was in the Google Top stories carousel for "nfl weather". Next: thank them; if they cite again, mention /nfl goes straight to game forecasts. Don't ask them to edit this one |
+| **Heavy.com** | Jaguars-Bears weather writer | n/a | **Mention, no link** (Week 13, "Jaguars-Bears Weather Forecast Looks Nasty", in Top stories). Next: friendly ask to add a link to mysportsweather.com/nfl; offer weather help for future pieces |
 | **The Athletic (NYT)** | Kevin's contacts | 10/7 | **LANDED 10/9.** Quoted + linked in Alabama-Georgia / Hurricane Isaias betting story (nytimes.com/athletic/7672893). Keep feeding them storm-week quotes |
 | The Big Lead | Second editor (yes); Matt Reed (no reply) | 9/30 | **Said yes.** Confirm credit wording + link to `/nfl`; send Thursday note |
 | Sportsbook Review | New editor contact; Liam Fox | 9/30 | In progress |

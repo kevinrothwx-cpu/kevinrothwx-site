@@ -50,7 +50,8 @@
         {% if games %}<p class="sport-dateline">
           {%- if games %}
             {%- set stlabel = games[0].season_type_label %}
-            {%- set wk = games[0].week %}
+            {%- set wk = nfl_week or games[0].week %}
+            {%- if wk %}{% set stlabel = "Regular Season" %}{% endif %}
             {%- if stlabel %}{{ stlabel }}{% if wk %} · Week {{ wk }}{% endif %}
             {%- elif games[0].kickoff_eastern and games[-1].kickoff_eastern
                      and games[0].kickoff_eastern.strftime("%-m/%-d") == games[-1].kickoff_eastern.strftime("%-m/%-d") %}
@@ -58,7 +59,11 @@
             {%- endif %}
             {%- if total_games %} · {{ total_games }} {{ "game" if total_games == 1 else "games" }}{% endif %}
           {%- endif %}
-        </p>{% endif %}
+        </p>
+        {# Timestamp is for the AUTOMATED forecasts only, worded so nobody
+           reads it as the time Kevin's written notes were updated. #}
+        {% if forecasts_updated %}<p class="sport-dateline" style="font-size:0.85em;opacity:.8;margin-top:0.15rem">Automated forecasts updated {{ forecasts_updated }} · refreshed about every 30 minutes</p>{% endif %}
+        {% endif %}
         <p class="mlb-page__sub">
           {% if total_games %}{{ total_games }} {{ "game" if total_games == 1 else "games" }} in the window. {% endif %}
           All kickoff times Eastern.
@@ -84,6 +89,13 @@
       .mlb-page .cheat-card__odds { flex-wrap: wrap; row-gap: 0.15rem; }
       .mlb-page .cheat-card__wx, .mlb-page .cheat-card__wxmid { min-width: 0; }
     }
+    /* Cards outlined in the color Kevin tags his write-up with (2026-12-05).
+       Border + inset shadow = a 2px outline with no layout shift. Same
+       colors as the write-up bars (.mlb-writeup--*). */
+    .cheat-card--accent-green  { border-color: #15803d; box-shadow: inset 0 0 0 1px #15803d; }
+    .cheat-card--accent-yellow { border-color: #ca8a04; box-shadow: inset 0 0 0 1px #ca8a04; }
+    .cheat-card--accent-orange { border-color: #ea580c; box-shadow: inset 0 0 0 1px #ea580c; }
+    .cheat-card--accent-red    { border-color: #b91c1c; box-shadow: inset 0 0 0 1px #b91c1c; }
   </style>
 
   {# ── Cheat-sheet row (top, above the fold) — flat, no day headers.
@@ -95,7 +107,7 @@
            JS below intercepts and smooth-scrolls to the per-game block.
            The /nfl/DATE/slug detail page still exists for SEO — Google
            indexes it via sitemap — but no user-facing link goes there. #}
-        {{ wc_cheat_card(g, link_to_detail=False) }}
+        {{ wc_cheat_card(g, link_to_detail=False, accent=(g.writeup.color if g.writeup else none)) }}
       {% endfor %}
     </div>
   {% else %}

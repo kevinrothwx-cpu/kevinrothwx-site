@@ -1,6 +1,50 @@
 # MySportsWeather — things to do ASAP
 
-Last updated: 2026-09-30
+Last updated: 2026-12-03
+
+## MASTER LIST (2026-12-03), in order. Everything below this list is history/reference.
+
+### A. Now (this week; peak NFL weather season)
+1. [ ] **Kevin: push** `app.py`, `templates/nfl/slate.html`, `social.py`, `OUTREACH-LOG.md`, `TODO-ASAP.md`.
+2. [ ] **Kevin: Render → Settings → Start Command**, send it to Claude. Pages refresh up to
+       30 min late because the warmer runs in a different process than the one serving pages.
+       Likely a one-line fix (should be `gunicorn -w 1 --threads 4 app:app`, no `--preload`).
+3. [ ] **Kevin: Cloudflare → AI bots setting.** Make sure "Block AI bots / AI crawlers" is OFF
+       (robots.txt already welcomes GPTBot, ClaudeBot, PerplexityBot, Google-Extended).
+4. [ ] **Outreach (Kevin):** Heavy link ask; VSIN thank-you; playoff-season pitches from the list
+       (FanSided playoffs, On3 CFP in December, Yahoo/Cwik winter roundup).
+5. [ ] **/nfl-weather Q&A section:** Kevin rewrites the drafts (Desktop/articles/nfl-weather-faq-draft.md),
+       Claude builds it with question headings + FAQ markup. Targets the long questions /nfl-weather
+       already shows up for (0 clicks now).
+6. [ ] **Widget, "find it yourself":** public "Free NFL weather widget" page + small footer link
+       (needs Kevin's OK). Picker at /embed already works for anyone, no approval.
+7. [ ] **Kevin: check /admin/embed** for any site using the widget; ask Jared if Covers set it up.
+8. [ ] **Covers:** send Claude the published article URL(s) to check the link to /nfl survived and is "follow".
+9. [ ] **Juice Reel call:** lead with a weather-data license instead of posts; walk-away = pause.
+
+### B. Next (December–January)
+10. [ ] About page Person/Organization schema with sameAs (X, LinkedIn, Google Search profile, The Athletic, Covers, RotoGrinders); ask RotoGrinders to update Kevin's bio link.
+11. [ ] One-sentence description used everywhere (X bio, Google profile, LinkedIn, About): "Sports meteorologist Kevin Roth's stadium-specific forecasts for every NFL, college football, MLB, PGA and NASCAR game."
+12. [ ] Bing Webmaster: AI Performance report (what Copilot cites) + the old "guidelines" warning screenshot.
+13. [ ] GA: AI-referral channel (chatgpt.com, perplexity.ai, copilot, gemini) + star `outbound_click` as a key event.
+14. [ ] Search Console examples: 404 (97) and Crawled/Discovered-not-indexed (72/76). Only a problem if hubs or guides appear.
+15. [ ] Monthly: ask ChatGPT/Claude/Perplexity/Gemini "best NFL weather forecast site"; note who's named and which pages they cite.
+16. [ ] Reddit: be genuinely useful in weekly weather threads (r/fantasyfootball, r/sportsbook); no link dumping.
+17. [ ] Optional: a short weekly written article by Kevin (Top stories shot), only if worth ~30 min/week.
+18. [ ] Social cards: Square + Story sizes; roof-closed look for retractable roofs.
+
+### C. Offseason (February–April)
+19. [ ] **MLB push** (Kevin will win MLB): titles/H1 for "mlb weather today" (10K impr) and "mlb weather" (16K), game pages, ready before Opening Day.
+20. [ ] Covers MLB pieces (humidity, temperature) + bigger MSW guide pages with OVERcast data (not copies of Covers text).
+21. [ ] Money: PrizePicks / Crypto.com / Betr affiliate applications, Kalshi pitch, ProphetX terms (CPA/rev share/no negative carryover), data licensing, MLB OVERcast pricing.
+22. [ ] Big Board public-launch decision; NFL future radar.
+23. [ ] Optional: YouTube weekly weather video (YouTube results show in "nfl weather").
+24. [ ] Site: OVERcast page CFB section, NFL stadium bearing audit, feels-like temps, MLS nav badge, Cross-network traffic investigation.
+
+### Decided / not doing
+- /nfl title stays (Kevin 12/3). No weekly copy-cat pages. No automated articles.
+- Stadium pages stay (topical coverage, long-tail, link targets); just not optimizing them now.
+- Social downpour cards say "Scattered downpours" (12/3).
 
 **SEO is the #1 priority.** Google takes roughly 4-8 weeks to reflect changes,
 and the most valuable weather traffic of the year is December and January
@@ -220,3 +264,61 @@ Dropped:
 - Peak CPU regularly above ~60%, memory above ~80%, or p90 response time above
   ~200ms during a peak → then build page caching or upgrade the Render instance.
   (Sept 20 record day: CPU ~20%, memory ~60%, p90 ~20ms.)
+
+---
+
+## CIRCLE BACK: SEO strategy review (2026-12-01)
+
+Kevin's question: is it must-win to be #1-2 in Google for every sport?
+Answer we landed on: #1-2 for "nfl weather" is the biggest lever; "every
+sport" is not the bar, and ranking alone doesn't make the business work.
+
+**Numbers (GSC, Nov 2-29 2026)**
+- "nfl weather": 97K impressions, 4.4K clicks, avg position 4.5
+- "nfl weather report": 15K impressions, 521 clicks (3.5% CTR), position 4.8
+- "college football weather": 4.5K impressions, 1.9K clicks, position 1.4
+- Brand queries ("mysportsweather", "kevin roth nfl weather", etc.): ~2.5K clicks
+- /nfl: 77K views, ~2 min avg session (engagement rate 38-47% is a GA4 artifact)
+- Realistic #1 CTR with AI Overviews etc: ~12-20% → ~12K-19K clicks/mo vs 4.4K now
+
+**Worth doing**
+- [x] ~~Title test for /nfl ("NFL Weather Report...")~~ Kevin declined 12/3:
+      keep "NFL Weather This Week: Hourly Updates, by a Meteorologist".
+- [ ] Check GSC for "week N" queries ("nfl week 14 weather"); if present, put
+      the current week number in the /nfl title + H1
+- [ ] Check a visible "Updated h:mm ET" timestamp exists on /nfl
+- [ ] Check /nfl/stadium/* pages show for "[stadium] weather" in GSC
+- [ ] Push the embed to more outlets (already built; branded link only)
+- [ ] Publish full OVERcast-data articles on MSW (wind / rain-snow / temp),
+      Covers versions link back. Original data = link bait.
+- [ ] Kevin: incognito "nfl weather", note positions 1-3 (if #1 is an old
+      exact-match domain like nflweather.com, #2 is the realistic 2026 goal)
+- [ ] No risky template/title changes on core pages during Dec-Jan peak;
+      do outreach/links now
+
+**Dismissed (and why)**
+- GA4 engagement rate as a ranking problem: Google doesn't use GA data. The
+  real signal is searchers returning to Google; 2-min sessions are good.
+- Lower GA engagement timer / "helpful?" poll / "next step" link: changes the
+  report, not rankings; poll adds clutter.
+- Non-iframe "direct render" widget: gives our content to the host page.
+- GA4 hostname filters to stop scraping: GA filters only affect reports.
+- Chasing "team vs team" breakout searches: not weather intent.
+- Unsourced competitor claims (update frequency, widget = why they rank).
+- 28% CTR / 27K clicks projection: too optimistic.
+
+**Google Search profile ("creator page")**: make it.
+- profile.google.com/claim; threshold was 100K followers on X/IG/YouTube at
+  launch (one newer Google page says 10K). Doesn't affect rankings (Google says);
+  benefits are knowledge panel + "Follow" → Discover traffic + brand trust.
+- Website = MySportsWeather.com; same bio everywhere ("Sports meteorologist.
+  Founder of MySportsWeather.com."); link X.
+
+## CIRCLE BACK: social cards (2026-12-01)
+- [ ] Rain wording vs picture: NWS says "Light Rain" at 99% but the card draws a
+      downpour (picked from chance). Options: drop the conditions line, replace
+      with "Rain likely/possible", or map picture to wording (rec: "Light Rain"
+      → regular rain; downpour only for "Rain"/"Rain Showers" 80%+ and storms).
+- [ ] Retractable roofs (e.g. Indianapolis) currently get full weather; decide
+      on a roof-closed look.
+- [ ] Polish Square + Story sizes for the Minimal realistic look.
