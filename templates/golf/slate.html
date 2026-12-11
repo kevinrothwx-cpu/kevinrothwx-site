@@ -93,7 +93,6 @@
               {{ tournament.course }} · {{ tournament.course_meta.city }}
             {% else %}
               {{ tournament.course }}{% if tournament.location %} · {{ tournament.location }}{% endif %}
-              <span class="venue-roof-flag" style="border-color:var(--smoke);color:var(--ash)">Course not yet mapped</span>
             {% endif %}
           </p>
         </div>
@@ -141,7 +140,7 @@
           </article>
         {% endfor %}
       {% else %}
-        <p class="hourly__missing">Course not mapped yet, add it to <code>golf/courses.py</code> with lat/lon to populate the forecast.</p>
+        <p class="hourly__missing">Hourly forecast posts closer to Round 1.</p>
       {% endif %}
     </section>
   {% endfor %}

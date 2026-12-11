@@ -2723,6 +2723,11 @@ def golf_root():
     if slate is None:
         slate, meta = [], {"build_err": "Slate not yet built"}
     golf_attach_writeups(slate)
+    # Hide tournaments we have no forecast for (course not in golf/courses.py,
+    # e.g. Q-School, 2026-12-10). They only showed a developer note. Kept if
+    # Kevin wrote a note for it. New list, so the cached slate is untouched.
+    slate = [t for t in slate
+             if t.get("course_meta") or t.get("rounds") or t.get("writeup")]
     return render_template(
         "golf/slate.html",
         slate=slate, meta=meta,
