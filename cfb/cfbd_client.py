@@ -500,19 +500,45 @@ def parse_cfbd_game(raw: dict, reject_stats: Optional[dict] = None,
         #      SOMETHING even if the venue name isn't in either table.
         #      (Add to neutral_venues.py when this fires on a real game —
         #      the wrong lat/lon means wrong weather.)
+        #
+        # 2026-12-14 fix: step 3 used to fall back to the home team's own
+        # stadium, which put bowls in the wrong city with the wrong weather
+        # (Salute to Veterans Bowl in Montgomery showed Tulsa). Now an
+        # unknown neutral venue keeps its real name with no coordinates,
+        # so the card says "forecast pending" instead of a wrong forecast,
+        # and the log names the venue to add to neutral_venues.py.
         is_neutral = bool(raw.get("neutral_site") or raw.get("neutralSite"))
+        named_venue = raw.get("venue") or ""
+        home_stadium = home_team.get("stadium") or {}
         if is_neutral:
-            neutral_name = raw.get("venue") or ""
             neutral_city = raw.get("venue_city") or raw.get("venueCity") or ""
-            venue_dict = (
-                _lookup_neutral_venue(neutral_name, neutral_city)
-                or _find_stadium_by_name(neutral_name)
-                or dict(home_team.get("stadium") or {})
-            )
+            venue_dict = _resolve_named_venue(named_venue, neutral_city)
+            if not venue_dict:
+                print(f"[cfb.cfbd] UNKNOWN NEUTRAL VENUE {named_venue!r} "
+                      f"({raw.get('away_team') or raw.get('awayTeam')} vs "
+                      f"{raw.get('home_team') or raw.get('homeTeam')}): no forecast "
+                      f"until it is added to cfb/neutral_venues.py", flush=True)
+                venue_dict = {
+                    "name": named_venue or "Neutral site",
+                    "city": neutral_city or "",
+                    "lat": None, "lon": None,
+                    "tz": home_stadium.get("tz") or "America/New_York",
+                    "roof": "open", "cap": None,
+                    "field_bearing_degrees": None,
+                }
             venue_dict = dict(venue_dict)
             venue_dict["is_neutral"] = True
         else:
-            venue_dict = dict(home_team.get("stadium") or {})
+            # A bowl CFBD doesn't flag as neutral (ESPN lists the Frisco
+            # Bowl as "@"): if the named venue is a known pro/bowl venue
+            # and isn't the home team's stadium, use the named venue.
+            # Only the neutral table is consulted here, never the FBS name
+            # search, so a regular home game can't be moved by a loose
+            # name match ("Memorial Stadium" is six different stadiums).
+            override = None
+            if named_venue and not _same_stadium_name(named_venue, home_stadium.get("name")):
+                override = _lookup_neutral_venue(named_venue, None)
+            venue_dict = dict(override or home_stadium)
             venue_dict["is_neutral"] = False
 
         if not venue_dict:
@@ -582,16 +608,52 @@ def parse_cfbd_game(raw: dict, reject_stats: Optional[dict] = None,
 def _find_stadium_by_name(venue_name: str) -> Optional[dict]:
     """Search FBS_TEAMS for a stadium with a matching name. Handles the
     common neutral-site case where the venue is another FBS school's home
-    stadium (e.g. AT&T Stadium hosts Texas vs OU annually)."""
+    stadium (e.g. AT&T Stadium hosts Texas vs OU annually).
+
+    2026-12-14: exact names win, then the LONGEST partial match. It used to
+    take the first partial match, so "Navy-Marine Corps Memorial Stadium"
+    (Military Bowl) resolved to Indiana's "Memorial Stadium". A name that
+    fits two different stadiums equally well returns None (no guessing)."""
     if not venue_name:
         return None
     vn = venue_name.lower().strip()
+    exact, partial = [], []
     for team in FBS_TEAMS.values():
         st = team.get("stadium") or {}
         st_name = (st.get("name") or "").lower().strip()
-        if st_name == vn or vn in st_name or st_name in vn:
-            return dict(st)
+        if not st_name:
+            continue
+        if st_name == vn:
+            exact.append(st)
+        elif vn in st_name or st_name in vn:
+            partial.append(st)
+
+    def _one(cands):
+        spots = {(round(c.get("lat") or 0, 2), round(c.get("lon") or 0, 2)) for c in cands}
+        return dict(cands[0]) if len(spots) == 1 else None
+
+    if exact:
+        return _one(exact)
+    if partial:
+        best = max(len((c.get("name") or "")) for c in partial)
+        return _one([c for c in partial if len(c.get("name") or "") == best])
     return None
+
+
+def _same_stadium_name(a: Optional[str], b: Optional[str]) -> bool:
+    a = (a or "").lower().strip(); b = (b or "").lower().strip()
+    return bool(a and b and (a == b or a in b or b in a))
+
+
+def _resolve_named_venue(name: str, city: str = "") -> Optional[dict]:
+    """Neutral-site venue lookup, most reliable first: the neutral table by
+    NAME, then FBS home stadiums by name, then the neutral table by city
+    (only when that city has exactly one venue). City used to be checked
+    before the FBS search, which sent SMU's Gerald J. Ford Stadium to the
+    Cotton Bowl just because both are in Dallas."""
+    return (_lookup_neutral_venue(name, None)
+            or _find_stadium_by_name(name)
+            or (_lookup_neutral_venue(None, city) if city else None))
 
 
 def _make_slug(away_abbrev: str, home_abbrev: str, is_neutral: bool) -> str:

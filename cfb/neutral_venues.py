@@ -186,6 +186,96 @@ NEUTRAL_VENUES: dict[str, dict] = {
         "roof": "open", "cap": 68500,
         "nws_unsupported": False, "country": "US",
     },
+
+    # ── Bowl venues added 2026-12-14 ──────────────────────────────────────
+    # Before this, any bowl at a venue missing from this table AND from
+    # FBS_TEAMS fell back to the "home" team's own stadium: the Salute to
+    # Veterans Bowl (Montgomery) showed Tulsa weather, the Frisco Classic
+    # (indoor) showed Denton, the San Juan Bowl showed Fresno. Venue names
+    # are ESPN's; CFBD's usually match. Field bearings left out (never guess).
+    "cramton_bowl": {
+        "name": "Cramton Bowl", "city": "Montgomery, AL",
+        "lat": 32.3761, "lon": -86.2965, "tz": "America/Chicago",
+        "roof": "open", "cap": 21000,
+        "nws_unsupported": False, "country": "US",
+    },
+    "ford_center_frisco": {
+        "name": "Ford Center at The Star", "city": "Frisco, TX",
+        "lat": 33.1100, "lon": -96.8290, "tz": "America/Chicago",
+        "roof": "fixed_dome", "cap": 12000,
+        "nws_unsupported": False, "country": "US",
+    },
+    "toyota_stadium_frisco": {
+        "name": "Toyota Stadium", "city": "Frisco, TX",
+        "lat": 33.1543, "lon": -96.8353, "tz": "America/Chicago",
+        "roof": "open", "cap": 20500,
+        "nws_unsupported": False, "country": "US",
+    },
+    # Puerto Rico: routed to WeatherAPI like the international venues.
+    "hiram_bithorn": {
+        "name": "Hiram Bithorn Stadium", "city": "San Juan, PR",
+        "lat": 18.4176, "lon": -66.0721, "tz": "America/Puerto_Rico",
+        "roof": "open", "cap": 18000,
+        "nws_unsupported": True, "country": "PR",
+    },
+    "loubriel_stadium": {
+        "name": "Juan Ram\u00f3n Loubriel Stadium", "city": "Bayam\u00f3n, PR",
+        "lat": 18.4038, "lon": -66.1556, "tz": "America/Puerto_Rico",
+        "roof": "open", "cap": 22000,
+        "nws_unsupported": True, "country": "PR",
+    },
+    "independence_stadium": {
+        "name": "Independence Stadium", "city": "Shreveport, LA",
+        "lat": 32.4733, "lon": -93.7924, "tz": "America/Chicago",
+        "roof": "open", "cap": 50000,
+        "nws_unsupported": False, "country": "US",
+    },
+    "camping_world_stadium": {
+        "name": "Camping World Stadium", "city": "Orlando, FL",
+        "lat": 28.5392, "lon": -81.4029, "tz": "America/New_York",
+        "roof": "open", "cap": 60000,
+        "nws_unsupported": False, "country": "US",
+    },
+    "everbank_stadium": {
+        "name": "EverBank Stadium", "city": "Jacksonville, FL",
+        "lat": 30.3239, "lon": -81.6373, "tz": "America/New_York",
+        "roof": "open", "cap": 67800,
+        "nws_unsupported": False, "country": "US",
+    },
+    "nissan_stadium": {
+        "name": "Nissan Stadium", "city": "Nashville, TN",
+        "lat": 36.1665, "lon": -86.7713, "tz": "America/Chicago",
+        "roof": "open", "cap": 69100,
+        "nws_unsupported": False, "country": "US",
+    },
+    "nrg_stadium": {
+        "name": "NRG Stadium", "city": "Houston, TX",
+        "lat": 29.6847, "lon": -95.4107, "tz": "America/Chicago",
+        "roof": "retractable", "cap": 72200,
+        "nws_unsupported": False, "country": "US",
+    },
+    # Same stadium, old name ESPN still uses for the Texas Bowl. The key
+    # ("reliant stadium") is what matches; the display name stays current.
+    "reliant_stadium": {
+        "name": "NRG Stadium", "city": "Houston, TX",
+        "lat": 29.6847, "lon": -95.4107, "tz": "America/Chicago",
+        "roof": "retractable", "cap": 72200,
+        "nws_unsupported": False, "country": "US",
+    },
+    # Renamed college stadiums (FBS_TEAMS has the old names). Same
+    # coordinates as the team entries in cfb/venues.py.
+    "acrisure_bounce_house": {
+        "name": "Acrisure Bounce House", "city": "Orlando, FL",
+        "lat": 28.6079, "lon": -81.1929, "tz": "America/New_York",
+        "roof": "open", "cap": 44200,
+        "nws_unsupported": False, "country": "US",
+    },
+    "casino_del_sol_stadium": {
+        "name": "Casino Del Sol Stadium", "city": "Tucson, AZ",
+        "lat": 32.2298, "lon": -110.9491, "tz": "America/Phoenix",
+        "roof": "open", "cap": 50800,
+        "nws_unsupported": False, "country": "US",
+    },
 }
 
 
