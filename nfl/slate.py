@@ -138,6 +138,48 @@ def _drop_forecast_past_range(g: dict) -> None:
         g["forecast_note"] = NEXT_WEEK_FORECAST_NOTE
 
 
+def _attach_early_forecast(g: dict, cache: dict) -> bool:
+    """NBM "early forecast" for a game NWS hourly doesn't reach yet (2026-12-20).
+
+    Runs only after _drop_forecast_past_range has blanked the game (NWS's
+    hourly ends before kickoff). Uses NOAA's National Blend of Models via
+    Open-Meteo (hrrr.get_nbm_extended_periods). The next rebuild tries NWS
+    first again, so NWS takes over automatically once it covers kickoff.
+    Returns True if an early forecast was attached. Never raises."""
+    try:
+        venue = g.get("venue") or {}
+        if (venue.get("roof_type") or "").lower() == "fixed_dome" or venue.get("nws_unsupported"):
+            return False
+        lat, lon, ko = venue.get("lat"), venue.get("lon"), g.get("kickoff_utc")
+        if lat is None or lon is None or ko is None:
+            return False
+        key = (round(lat, 4), round(lon, 4))
+        if key not in cache:
+            from hrrr import get_nbm_extended_periods
+            cache[key] = get_nbm_extended_periods(lat, lon) or []
+        periods = cache[key]
+        if not periods:
+            return False
+        hourly = _hourly_window(periods, ko)
+        if not _hourly_covers(hourly, ko):
+            return False
+        snapshot = find_weatherapi_period(periods, ko)   # same rounding as NWS
+        if not snapshot:
+            return False
+        g["hourly"] = hourly
+        g["hrrr_hourly"] = []
+        g["forecast"] = annotate_card_gust(apply_game_window_precip(dict(snapshot), hourly))
+        g["weather_source"] = "nbm-early"
+        g["weather_error"] = None
+        g["early_forecast"] = True
+        g.pop("forecast_note", None)
+        return True
+    except Exception as e:
+        print(f"[nfl.slate] early forecast failed for {g.get('slug')}: {type(e).__name__}: {e}",
+              flush=True)
+        return False
+
+
 HOURS_BEFORE_KICKOFF = 1
 HOURS_GAME_WINDOW    = 4   # how many hours after kickoff the hourly window extends
 HOURS_HIGHLIGHTED    = 3   # how many of those hours get the game-hour shaded highlight
@@ -214,6 +256,7 @@ def build_nfl_slate(start_date: Optional[datetime] = None,
             try:
                 nxt_cutoff = cutoff + timedelta(days=7)
                 nxt_cache: dict = {}
+                early_cache: dict = {}
                 bad = 0
                 for g in held:
                     if g["kickoff_utc"] > nxt_cutoff:
@@ -232,6 +275,8 @@ def build_nfl_slate(start_date: Optional[datetime] = None,
                         # next week's. Only keep a forecast whose hourly rows
                         # actually cover the kickoff hour.
                         _drop_forecast_past_range(g)
+                        if not g.get("forecast"):
+                            _attach_early_forecast(g, early_cache)
                     except Exception as ge:
                         bad += 1
                         print(f"[nfl.slate] next-week preview: weather failed for "
@@ -259,9 +304,12 @@ def build_nfl_slate(start_date: Optional[datetime] = None,
         if not games:
             return []
 
+    early_main: dict = {}
     for g in games:
         _attach_weather_to_game(g, venue_weather)
         _drop_forecast_past_range(g)
+        if not g.get("forecast") and g.get("forecast_note"):
+            _attach_early_forecast(g, early_main)   # e.g. Monday night, seen on a Tuesday
 
     odds_ct = sum(1 for g in games if g.get("odds"))
     print(

@@ -209,6 +209,7 @@
       Forecast source:
       {% if game.weather_source == "nws" %}<strong>NOAA NWS</strong>
       {% elif game.weather_source == "weatherapi-fallback" %}<strong>WeatherAPI (NWS fallback)</strong>
+      {% elif game.weather_source == "nbm-early" %}<strong>Early forecast: National Blend of Models (NBM)</strong>, until the NWS forecast reaches kickoff. Weather data by <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo.com</a>
       {% else %}<strong>{{ game.weather_source }}</strong>{% endif %}.
       Updates every 25 minutes until one hour before kickoff.
     </p>

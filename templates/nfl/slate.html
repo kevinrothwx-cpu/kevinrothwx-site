@@ -222,6 +222,9 @@
             {{ nfl_summary_panel(g) }}
             <div class="mlb-game-block__hourly">
               {{ nfl_hourly_table(g) }}
+              {% if g.early_forecast %}
+                <p class="source-note" style="margin:0.6rem 0 0;font-size:0.8rem;color:var(--fog)">Early forecast from the National Blend of Models (NBM). Switches to the National Weather Service forecast once it reaches kickoff. Weather data by <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo.com</a></p>
+              {% endif %}
               {% if g.hrrr_hourly %}
                 <details class="hrrr-toggle" style="margin:0.75rem 0 0">
                   <summary style="cursor:pointer;padding:0.6rem 0.9rem;list-style:none;display:flex;align-items:center;gap:0.7rem;user-select:none;background:#f6f8fa;border:1px solid #e5e5e5;border-radius:4px">

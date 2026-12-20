@@ -241,3 +241,93 @@ def get_hrrr_periods(lat: float, lon: float) -> Optional[list]:
     _hrrr_cache[key] = periods
     print(f"[hrrr] fetched {len(periods)} periods for {lat},{lon} via {endpoint_used} endpoint", flush=True)
     return periods
+
+
+# ── NBM extended range: "early forecast" for games NWS hourly can't reach ──
+# (2026-12-20, Kevin.) NWS's hourly forecast runs ~6.5 days, so next week's
+# NFL games showed "Forecast posts about a week before kickoff". NBM is
+# NOAA's own blend and the backbone of NWS's gridded forecast, so it hands
+# off cleanly when NWS takes over. Same Open-Meteo endpoints and API-key
+# switch as get_hrrr_periods above: set OPEN_METEO_API_KEY in Render and
+# this moves to the paid (commercial) endpoint with no code change.
+# Separate cache with a 1-hour life (the extended blend changes slowly), so
+# the short-range HRRR/NBM cache above is untouched.
+_NBM_EXT_TTL = timedelta(hours=1)
+_nbm_ext_cache: dict[str, tuple[datetime, list]] = {}
+_nbm_ext_backoff: dict[str, datetime] = {}
+
+
+def get_nbm_extended_periods(lat: float, lon: float) -> Optional[list]:
+    """Hourly NBM periods out to ~11 days (same dict shape as get_hrrr_periods).
+    None outside CONUS or on failure. Never raises."""
+    if not _is_conus(lat, lon):
+        return None
+    key = f"{lat:.4f},{lon:.4f}"
+    now = datetime.now(timezone.utc)
+    hit = _nbm_ext_cache.get(key)
+    if hit and now - hit[0] < _NBM_EXT_TTL:
+        return hit[1] or None
+    if _nbm_ext_backoff.get(key) and now < _nbm_ext_backoff[key]:
+        return (hit[1] or None) if hit else None
+    params = {
+        "latitude": lat, "longitude": lon,
+        "hourly": "temperature_2m,relative_humidity_2m,dewpoint_2m,"
+                  "precipitation_probability,wind_speed_10m,"
+                  "wind_direction_10m,wind_gusts_10m",
+        "models": "ncep_nbm_conus",
+        "temperature_unit": "fahrenheit", "wind_speed_unit": "mph",
+        "forecast_days": 11,
+    }
+    api_key = (os.environ.get("OPEN_METEO_API_KEY") or "").strip()
+    headers = {"User-Agent": HRRR_USER_AGENT}
+    try:
+        resp = None
+        if api_key:
+            try:
+                resp = requests.get(OPEN_METEO_PAID_URL, params=dict(params, apikey=api_key),
+                                    headers=headers, timeout=15)
+                if resp.status_code != 200:
+                    resp = None
+            except Exception:
+                resp = None
+        if resp is None:
+            resp = requests.get(OPEN_METEO_FREE_URL, params=params, headers=headers, timeout=15)
+        if resp.status_code == 429:
+            _nbm_ext_backoff[key] = now + _BACKOFF_429
+            print(f"[nbm-ext] 429 rate-limited for {lat},{lon}", flush=True)
+            return (hit[1] or None) if hit else None
+        resp.raise_for_status()
+        hourly = (resp.json() or {}).get("hourly") or {}
+    except Exception as e:
+        _nbm_ext_backoff[key] = now + _BACKOFF_OTHER
+        print(f"[nbm-ext] fetch failed for {lat},{lon}: {type(e).__name__}: {e}", flush=True)
+        return (hit[1] or None) if hit else None
+
+    def col(name, i):
+        v = hourly.get(name) or []
+        return v[i] if i < len(v) else None
+
+    periods = []
+    for i, t_str in enumerate(hourly.get("time") or []):
+        t = col("temperature_2m", i)
+        if t is None:
+            continue
+        w, d, g = col("wind_speed_10m", i), col("wind_direction_10m", i), col("wind_gusts_10m", i)
+        p, rh, dw = col("precipitation_probability", i), col("relative_humidity_2m", i), col("dewpoint_2m", i)
+        start = datetime.fromisoformat(f"{t_str}:00+00:00")
+        periods.append({
+            "start_time":     start.isoformat(),
+            "end_time":       (start + timedelta(hours=1)).isoformat(),
+            "temp":           round(float(t)),
+            "dew":            round(float(dw)) if dw is not None else None,
+            "wind_speed":     round(float(w)) if w is not None else 0,
+            "wind_deg":       float(d) if d is not None else 0,
+            "gust":           round(float(g)) if g is not None else None,
+            "precip_pct":     int(p) if p is not None else 0,
+            "humidity_pct":   int(rh) if rh is not None else None,
+            "short_forecast": "",
+        })
+    _nbm_ext_cache[key] = (now, periods)
+    _nbm_ext_backoff.pop(key, None)
+    print(f"[nbm-ext] fetched {len(periods)} periods for {lat},{lon}", flush=True)
+    return periods or None
