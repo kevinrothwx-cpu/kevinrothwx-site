@@ -71,10 +71,46 @@ def _rebuild() -> None:
         err = f"{type(e).__name__}: {e}"
         traceback.print_exc()
     with _cache_lock:
+        next_week = _keep_last_good_preview(next_week, games)
         _slate_cache["games"] = games
         _slate_cache["next_week"] = next_week
         _slate_cache["built_at_utc"] = datetime.now(timezone.utc)
         _slate_cache["build_err"] = err
+
+
+# Last good next-week preview (2026-12-20). One refresh that came back with
+# no preview used to blank the "Next week" tab until a later refresh got
+# lucky. Now an empty result keeps the previous list for up to 6 hours,
+# during the Sat-Mon preview days only, minus anything that has kicked off
+# or moved onto the main slate. Called with _cache_lock held.
+_PREVIEW_KEEP_HOURS = 6
+_last_good_preview: dict = {"games": [], "at": None}
+
+
+def _keep_last_good_preview(next_week: list, games: list) -> list:
+    now = datetime.now(timezone.utc)
+    if next_week:
+        _last_good_preview["games"] = list(next_week)
+        _last_good_preview["at"] = now
+        return next_week
+    try:
+        from .slate import show_next_week_now
+        if not show_next_week_now():
+            return next_week
+    except Exception:
+        return next_week
+    prev, at = _last_good_preview["games"], _last_good_preview["at"]
+    if not prev or at is None or now - at > timedelta(hours=_PREVIEW_KEEP_HOURS):
+        return next_week
+    main_ids = {g.get("id") for g in games}
+    kept = [g for g in prev
+            if g.get("id") not in main_ids
+            and g.get("kickoff_utc") is not None and g["kickoff_utc"] > now]
+    if kept:
+        print(f"[nfl.cache] next-week preview came back empty; keeping the last "
+              f"good one ({len(kept)} games, {int((now - at).total_seconds() // 60)} min old)",
+              flush=True)
+    return kept
 
 
 def get_nfl_next_week() -> list:

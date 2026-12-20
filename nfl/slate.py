@@ -88,9 +88,21 @@ def show_next_week_now() -> bool:
 
 
 def _hourly_covers(hourly, kickoff_utc) -> bool:
-    """True when some hourly row's hour contains kickoff."""
+    """True when some hourly row's hour contains kickoff.
+
+    Rounds kickoff the SAME way find_period_for_time (mlb/nws.py) does:
+    :30 and later rounds up to the next hour. Without this, a 4:30 PM
+    kickoff passed the check on the 4 PM row while find_period_for_time
+    looked for 5 PM, found nothing and fell back to the current hour.
+    Bengals-Colts (Sat 12/26, 4:30 PM) showed Indy's current 32 degrees
+    at kickoff next to an hourly table reading 44-45 (2026-12-20)."""
     if not hourly or kickoff_utc is None:
         return False
+    kickoff_utc = kickoff_utc.replace(second=0, microsecond=0)
+    if kickoff_utc.minute >= 30:
+        kickoff_utc = kickoff_utc.replace(minute=0) + timedelta(hours=1)
+    else:
+        kickoff_utc = kickoff_utc.replace(minute=0)
     for h in hourly:
         try:
             st = datetime.fromisoformat(str(h.get("start_time")).replace("Z", "+00:00"))
@@ -195,25 +207,44 @@ def build_nfl_slate(start_date: Optional[datetime] = None,
                 if g.get("kickoff_utc") is not None and g["kickoff_utc"] > cutoff]
         games = [g for g in games
                  if g.get("kickoff_utc") is None or g["kickoff_utc"] <= cutoff]
+        if next_week_out is not None and show_next_week_now() and not held:
+            print("[nfl.slate] next-week preview: schedule returned no games "
+                  "past this week's cutoff", flush=True)
         if next_week_out is not None and held and show_next_week_now():
             try:
                 nxt_cutoff = cutoff + timedelta(days=7)
                 nxt_cache: dict = {}
+                bad = 0
                 for g in held:
                     if g["kickoff_utc"] > nxt_cutoff:
                         continue
-                    _attach_weather_to_game(g, nxt_cache, skip_hrrr=True)
-                    # find_period_for_time falls back to the FIRST period
-                    # (i.e. right now) when kickoff is past the end of the
-                    # forecast, which would pass today's weather off as
-                    # next week's. Only keep a forecast whose hourly rows
-                    # actually cover the kickoff hour.
-                    _drop_forecast_past_range(g)
+                    # Per-game safety net (2026-12-20). The whole preview
+                    # used to sit inside one try, so a single game's bad
+                    # weather response threw away all of next week and the
+                    # tab vanished until a later refresh (Kevin saw it
+                    # missing Sunday afternoon). Now that game just shows
+                    # "forecast pending" and the rest still appear.
+                    try:
+                        _attach_weather_to_game(g, nxt_cache, skip_hrrr=True)
+                        # find_period_for_time falls back to the FIRST period
+                        # (i.e. right now) when kickoff is past the end of the
+                        # forecast, which would pass today's weather off as
+                        # next week's. Only keep a forecast whose hourly rows
+                        # actually cover the kickoff hour.
+                        _drop_forecast_past_range(g)
+                    except Exception as ge:
+                        bad += 1
+                        print(f"[nfl.slate] next-week preview: weather failed for "
+                              f"{g.get('slug')}: {type(ge).__name__}: {ge}", flush=True)
+                        g["forecast"] = None
+                        g["hourly"] = []
+                        g["hrrr_hourly"] = []
                     if not g.get("forecast") and g.get("weather_source") != "indoor-skip":
                         g["forecast_note"] = NEXT_WEEK_FORECAST_NOTE
                     g["next_week"] = True
                     next_week_out.append(g)
-                print(f"[nfl.slate] next-week preview: {len(next_week_out)} game(s)",
+                print(f"[nfl.slate] next-week preview: {len(next_week_out)} game(s)"
+                      f"{f', {bad} without weather after an error' if bad else ''}",
                       flush=True)
             except Exception as e:
                 # Never let the preview cost the main slate.
