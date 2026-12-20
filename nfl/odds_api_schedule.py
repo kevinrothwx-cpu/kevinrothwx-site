@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time as _time
 import requests
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -203,10 +204,59 @@ def fetch_nfl_games_from_odds_api() -> list[dict]:
         if parsed is not None:
             out.append(parsed)
 
+    # Fill in games the /odds feed leaves out (2026-12-20). /odds only lists
+    # games that books have a total posted for, and books pull next week's
+    # lines during Sunday games: on 12/20 it returned just the 5 games left
+    # in Week 15, so Week 16 vanished from the "Next week" tab all afternoon.
+    # /events lists every scheduled game, odds or not, and costs no credits.
+    # Games added here simply have no O/U until books repost.
+    added = 0
+    for slug in NFL_SPORT_SLUGS:
+        for ev in _fetch_events(slug, api_key):
+            gid = str(ev.get("id") or "")
+            if not gid or gid in seen:
+                continue
+            seen.add(gid)
+            parsed = _parse_odds_api_game(ev)
+            if parsed is not None:
+                out.append(parsed)
+                added += 1
+
     out.sort(key=lambda g: g.get("kickoff_utc") or datetime.max.replace(tzinfo=timezone.utc))
-    print(f"[nfl.odds_api] fetched {len(out)} games total (both slugs, deduped)",
+    print(f"[nfl.odds_api] fetched {len(out)} games total (both slugs, deduped"
+          f"{f'; {added} from the schedule feed with no odds posted yet' if added else ''})",
           flush=True)
     return out
+
+
+# Schedule-only feed. Free (does not count against the Odds API quota), but
+# cached anyway: the schedule barely changes and this runs every rebuild.
+_EVENTS_TTL_SECONDS = 30 * 60
+_events_cache: dict[str, tuple[float, list]] = {}
+
+
+def _fetch_events(sport_slug: str, api_key: str) -> list[dict]:
+    """GET /v4/sports/{slug}/events: every scheduled game, no odds. Never raises."""
+    hit = _events_cache.get(sport_slug)
+    if hit and (_time.time() - hit[0]) < _EVENTS_TTL_SECONDS:
+        return hit[1]
+    try:
+        resp = requests.get(f"{ODDS_API_BASE}/{sport_slug}/events",
+                            params={"apiKey": api_key, "dateFormat": "iso"},
+                            timeout=REQUEST_TIMEOUT_SEC)
+        if resp.status_code != 200:
+            print(f"[nfl.odds_api] {sport_slug} events returned {resp.status_code}: "
+                  f"{resp.text[:200]}", flush=True)
+            return hit[1] if hit else []
+        data = resp.json()
+        if not isinstance(data, list):
+            return hit[1] if hit else []
+        _events_cache[sport_slug] = (_time.time(), data)
+        return data
+    except Exception as e:
+        print(f"[nfl.odds_api] {sport_slug} events fetch failed: {type(e).__name__}: {e}",
+              flush=True)
+        return hit[1] if hit else []
 
 
 def _parse_odds_api_game(raw: dict) -> Optional[dict]:

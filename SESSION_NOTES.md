@@ -404,3 +404,19 @@ Kevin's explicit request: **"I don't want any drifting back to where we were aft
 Last updated: 2026-07-02 during the SEO-landing-page-surge session. Status: 222 evergreen landing pages live across every sport, homepage redesigned to two-column hero with compact WC card, style.css tail truncation recovered, mandatory sweep clean.
 
 Also updated: 2026-07-22 & 2026-07-23 (major sessions). Highlights: MLB odds integration (mirrors OVERcast book priority), disk-backed slate cache eliminating multi-worker staleness, Cloudflare + Worker setup for mysportsweather.com (Worker interception still under investigation), press release distributed via EIN Presswire, 410 handler for retired /worldcup URLs, schema.org URLs fixed to mysportsweather.com on all sport weather hubs, comprehensive design/UX pass on per-game blocks with locked decisions documented in "Design + UX decisions (locked, July 22-23 2026 sessions)" section above — read it before touching any layout.
+
+## Social stat cards: MSW house style (approved 2026-12-19)
+
+Kevin's approved format for data graphics on X: the 50+ yard field goal card
+(cold vs warm). Reusable template + rules live OUTSIDE the repo in the Desktop
+folder: `KevinRothWx site/social-charts/msw_stat_card.py` (fill in a spec dict,
+run it, get a 1600x900 PNG). `approved_reference_2026-12-19.png` is the look
+to match.
+
+Style rules (Kevin's edits, in order): site masthead across the top, white paper,
+ink + one storm-blue accent for the column the story is about, serif headline that
+names what is measured (not a hot take), dek with the data scope ("2010-2025
+seasons"), 2 big key rows + 1 small sample-size row LAST, no bar charts, no emoji,
+no gradients, no extra rows ("made", "attempts" were cut as clutter), footer
+"Data: OVERcast NFL database". Earlier dark/gradient versions were rejected as
+looking "AI".
