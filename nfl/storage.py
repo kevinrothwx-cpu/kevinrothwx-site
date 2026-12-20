@@ -54,6 +54,22 @@ def save_writeup(event_id, text, color: Optional[str] = None):
     _persist()
 
 
+def rename_writeup(old_id, new_id) -> bool:
+    """Move a write-up to a game's new ID (2026-12-20). A game can switch
+    between the Odds API's ID and an nflverse fill-in ID when books pull and
+    repost lines; without this its note was orphaned and then deleted by
+    delete_orphaned. Never overwrites a note already on the new ID."""
+    old_k, new_k = str(old_id), str(new_id)
+    if old_k == new_k:
+        return False
+    with _lock:
+        if old_k not in _MEMORY_STORE or new_k in _MEMORY_STORE:
+            return False
+        _MEMORY_STORE[new_k] = _MEMORY_STORE.pop(old_k)
+    _persist()
+    return True
+
+
 def list_writeups(event_ids):
     out = {}
     with _lock:

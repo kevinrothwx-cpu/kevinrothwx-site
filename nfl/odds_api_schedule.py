@@ -247,12 +247,92 @@ def fetch_nfl_games_from_odds_api() -> list[dict]:
     except Exception as e:
         print(f"[nfl.odds_api] nflverse fill-in failed: {type(e).__name__}: {e}", flush=True)
 
+    try:
+        _stabilize_ids(out)
+    except Exception as e:
+        print(f"[nfl.odds_api] id stabilize failed: {type(e).__name__}: {e}", flush=True)
+
     out.sort(key=lambda g: g.get("kickoff_utc") or datetime.max.replace(tzinfo=timezone.utc))
     print(f"[nfl.odds_api] fetched {len(out)} games total (both slugs, deduped"
           f"{f'; {added} from the schedule feed with no odds posted yet' if added else ''}"
           f"{f'; {from_nflverse} from the nflverse schedule' if from_nflverse else ''})",
           flush=True)
     return out
+
+
+# ── Stable game IDs across sources (2026-12-20) ─────────────────────────
+# A game's ID is the Odds API event id while books carry it and an
+# "nflverse-..." id while they don't. Write-ups are saved by ID and orphaned
+# ones are deleted after every rebuild, so a flip would silently delete
+# Kevin's note. We remember the last ID used per matchup:
+#   - nflverse fill-in for a game the Odds API listed before -> reuse that ID
+#     (the common case: lines were up, then pulled; nothing changes at all);
+#   - Odds API listing a game that was nflverse-only before -> move its
+#     write-up to the Odds ID before anything can delete it.
+# Persisted (Postgres via persistence.py) so it survives deploys.
+_ID_MAP_FILE = "nfl_game_ids.json"
+_id_map: dict | None = None
+_id_lock = threading.Lock()
+
+
+def _stabilize_ids(games: list[dict]) -> None:
+    global _id_map
+    from persistence import load_json, save_json
+    with _id_lock:
+        if _id_map is None:
+            _id_map = load_json(_ID_MAP_FILE, default={}) or {}
+        changed = False
+        now = datetime.now(timezone.utc)
+        for g in games:
+            ko = g.get("kickoff_utc"); home = (g.get("home") or {}).get("abbrev")
+            away = (g.get("away") or {}).get("abbrev"); gid = str(g.get("event_id") or "")
+            if not (ko and home and away and gid):
+                continue
+            key = f"{away}@{home}"
+            entries = _id_map.setdefault(key, [])
+            match = None
+            for e in entries:
+                try:
+                    eko = datetime.fromisoformat(e["ko"])
+                except Exception:
+                    continue
+                if abs((eko - ko).total_seconds()) < 4 * 86400:   # same meeting, flex-safe
+                    match = e
+                    break
+            if gid.startswith("nflverse-"):
+                if match and not str(match["id"]).startswith("nflverse-"):
+                    g["id"] = g["event_id"] = str(match["id"])      # keep the Odds ID
+                    continue
+            elif match and str(match["id"]) != gid:
+                try:
+                    from . import storage as nfl_storage
+                    if nfl_storage.rename_writeup(match["id"], gid):
+                        print(f"[nfl.odds_api] moved write-up {match['id']} -> {gid} ({key})",
+                              flush=True)
+                except Exception as e:
+                    print(f"[nfl.odds_api] write-up move failed for {key}: {e}", flush=True)
+            if match is None:
+                entries.append({"id": gid, "ko": ko.isoformat()}); changed = True
+            elif str(match["id"]) != str(g["event_id"]) or match["ko"] != ko.isoformat():
+                match.update(id=str(g["event_id"]), ko=ko.isoformat()); changed = True
+        # prune meetings more than 3 weeks old
+        cutoff = now - timedelta(days=21)
+        for k in list(_id_map):
+            keep = []
+            for e in _id_map[k]:
+                try:
+                    if datetime.fromisoformat(e["ko"]) >= cutoff:
+                        keep.append(e)
+                except Exception:
+                    pass
+            if len(keep) != len(_id_map[k]):
+                changed = True
+            if keep:
+                _id_map[k] = keep
+            else:
+                del _id_map[k]
+        if changed:
+            save_json(_ID_MAP_FILE, _id_map)
 
 
 # Schedule-only feed. Free (does not count against the Odds API quota), but
