@@ -222,9 +222,35 @@ def fetch_nfl_games_from_odds_api() -> list[dict]:
                 out.append(parsed)
                 added += 1
 
+    # Last resort for games no sportsbook is carrying right now (2026-12-20):
+    # /events turned out to go blank with the lines (12/20 log: 5 games, no
+    # Week 16), so fill from nflverse's schedule, which doesn't depend on
+    # books. A game counts as already present when the same two teams kick off
+    # within a day of each other, so nothing is ever listed twice.
+    from_nflverse = 0
+    try:
+        from .nflverse_schedule import upcoming_games_raw
+        have = [(g["home"]["abbrev"], g["away"]["abbrev"], g["kickoff_utc"]) for g in out
+                if g.get("home") and g.get("away") and g.get("kickoff_utc")]
+        names = {t["abbrev"]: t["name"] for t in NFL_TEAMS.values()}
+        for raw in upcoming_games_raw(names):
+            parsed = _parse_odds_api_game(raw)
+            if parsed is None:
+                continue
+            h, a, ko = parsed["home"]["abbrev"], parsed["away"]["abbrev"], parsed["kickoff_utc"]
+            if any(h == hh and a == aa and abs((ko - kk).total_seconds()) < 36 * 3600
+                   for hh, aa, kk in have):
+                continue
+            out.append(parsed)
+            have.append((h, a, ko))
+            from_nflverse += 1
+    except Exception as e:
+        print(f"[nfl.odds_api] nflverse fill-in failed: {type(e).__name__}: {e}", flush=True)
+
     out.sort(key=lambda g: g.get("kickoff_utc") or datetime.max.replace(tzinfo=timezone.utc))
     print(f"[nfl.odds_api] fetched {len(out)} games total (both slugs, deduped"
-          f"{f'; {added} from the schedule feed with no odds posted yet' if added else ''})",
+          f"{f'; {added} from the schedule feed with no odds posted yet' if added else ''}"
+          f"{f'; {from_nflverse} from the nflverse schedule' if from_nflverse else ''})",
           flush=True)
     return out
 
