@@ -19,7 +19,11 @@ REFRESH_SECONDS = 25 * 60
 FREEZE_BEFORE_KICKOFF_HOURS    = 1
 FREEZE_RELEASE_AFTER_KICKOFF_HOURS = 6
 STALE_CACHE_THRESHOLD_SEC = 30 * 60
-DEFAULT_WINDOW_DAYS = 8
+# 11, not 8 (2026-12-20): the next-week preview needs games through NEXT
+# Monday night. From Saturday that is up to 10 days out, and 8 cut off the
+# following MNF. Weather is still only fetched for this week plus the preview;
+# games further out are skipped before any weather call.
+DEFAULT_WINDOW_DAYS = 11
 
 
 _slate_cache: dict = {"games": None, "built_at_utc": None, "build_err": None,

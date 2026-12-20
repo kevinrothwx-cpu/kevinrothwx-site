@@ -88,8 +88,10 @@ def get_nfl_week_games(start_date: datetime, days_ahead: int = 7) -> list[dict]:
         all_odds = fetch_nfl_games_from_odds_api()
         if all_odds:
             windowed = filter_to_window(all_odds, start_date, days_ahead=days_ahead)
+            n_nv = sum(1 for g in windowed if str(g.get("event_id", "")).startswith("nflverse-"))
             print(f"[nfl.schedule] Odds API returned {len(all_odds)} games, "
-                  f"{len(windowed)} in window — using as primary", flush=True)
+                  f"{len(windowed)} in window ({n_nv} of them from nflverse) — using as primary",
+                  flush=True)
             return windowed
         print("[nfl.schedule] Odds API returned 0 games — falling back to ESPN",
               flush=True)

@@ -244,7 +244,8 @@ def build_nfl_slate(start_date: Optional[datetime] = None,
                     g["next_week"] = True
                     next_week_out.append(g)
                 print(f"[nfl.slate] next-week preview: {len(next_week_out)} game(s)"
-                      f"{f', {bad} without weather after an error' if bad else ''}",
+                      f"{f', {bad} without weather after an error' if bad else ''}: "
+                      f"{', '.join(g.get('slug', '?') for g in next_week_out)}",
                       flush=True)
             except Exception as e:
                 # Never let the preview cost the main slate.
