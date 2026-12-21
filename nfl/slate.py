@@ -145,27 +145,36 @@ def _attach_early_forecast(g: dict, cache: dict) -> bool:
     hourly ends before kickoff). Uses NOAA's National Blend of Models via
     Open-Meteo (hrrr.get_nbm_extended_periods). The next rebuild tries NWS
     first again, so NWS takes over automatically once it covers kickoff.
-    Returns True if an early forecast was attached. Never raises."""
+    Returns True if an early forecast was attached. Never raises. Logs one
+    line per game saying what happened, so a skip is never silent."""
+    slug = g.get("slug")
+    def skip(reason):
+        print(f"[nfl.slate] early forecast skipped for {slug}: {reason}", flush=True)
+        return False
     try:
         venue = g.get("venue") or {}
-        if (venue.get("roof_type") or "").lower() == "fixed_dome" or venue.get("nws_unsupported"):
+        if (venue.get("roof_type") or "").lower() == "fixed_dome":
             return False
+        if venue.get("nws_unsupported"):
+            return skip("international venue")
         lat, lon, ko = venue.get("lat"), venue.get("lon"), g.get("kickoff_utc")
         if lat is None or lon is None or ko is None:
-            return False
+            return skip(f"missing lat/lon/kickoff ({lat}, {lon}, {ko})")
         key = (round(lat, 4), round(lon, 4))
         if key not in cache:
             from hrrr import get_nbm_extended_periods
             cache[key] = get_nbm_extended_periods(lat, lon) or []
         periods = cache[key]
         if not periods:
-            return False
+            return skip("no NBM periods")
         hourly = _hourly_window(periods, ko)
         if not _hourly_covers(hourly, ko):
-            return False
+            return skip(f"NBM rows {periods[0].get('start_time')} to "
+                        f"{periods[-1].get('start_time')}, window rows {len(hourly)}, "
+                        f"kickoff {ko.isoformat()}")
         snapshot = find_weatherapi_period(periods, ko)   # same rounding as NWS
         if not snapshot:
-            return False
+            return skip("no kickoff period")
         g["hourly"] = hourly
         g["hrrr_hourly"] = []
         g["forecast"] = annotate_card_gust(apply_game_window_precip(dict(snapshot), hourly))
@@ -173,9 +182,12 @@ def _attach_early_forecast(g: dict, cache: dict) -> bool:
         g["weather_error"] = None
         g["early_forecast"] = True
         g.pop("forecast_note", None)
+        print(f"[nfl.slate] early forecast attached for {slug}: "
+              f"{g['forecast'].get('temp')}F, {g['forecast'].get('wind_speed')} mph, "
+              f"{g['forecast'].get('precip_pct')}%", flush=True)
         return True
     except Exception as e:
-        print(f"[nfl.slate] early forecast failed for {g.get('slug')}: {type(e).__name__}: {e}",
+        print(f"[nfl.slate] early forecast failed for {slug}: {type(e).__name__}: {e}",
               flush=True)
         return False
 
