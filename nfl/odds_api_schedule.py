@@ -390,6 +390,14 @@ def _parse_odds_api_game(raw: dict) -> Optional[dict]:
             return None
         if kickoff_utc.tzinfo is None:
             kickoff_utc = kickoff_utc.replace(tzinfo=timezone.utc)
+        # Snap to the 5-minute mark (2026-12-30). In Week 17 the Odds API
+        # started listing every game a minute late (18:01Z for a 1:00 PM ET
+        # kickoff), so cards read "1:01 PM". NFL kickoffs are always on a
+        # 5-minute mark; anything within 2 minutes of one is snapped to it.
+        _m = kickoff_utc.minute % 5
+        if _m:
+            _delta = -_m if _m <= 2 else 5 - _m
+            kickoff_utc = (kickoff_utc + timedelta(minutes=_delta)).replace(second=0, microsecond=0)
 
         # Team records — match nfl/schedule.py's _build_team_record shape
         home_team = NFL_TEAMS[home_id]
