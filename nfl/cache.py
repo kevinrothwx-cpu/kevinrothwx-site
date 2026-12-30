@@ -74,12 +74,51 @@ def _rebuild() -> None:
     except Exception as e:
         err = f"{type(e).__name__}: {e}"
         traceback.print_exc()
+    try:
+        _snap_kickoffs(games + next_week)
+    except Exception as e:
+        print(f"[nfl.cache] kickoff snap failed: {type(e).__name__}: {e}", flush=True)
     with _cache_lock:
         next_week = _keep_last_good_preview(next_week, games)
         _slate_cache["games"] = games
         _slate_cache["next_week"] = next_week
         _slate_cache["built_at_utc"] = datetime.now(timezone.utc)
         _slate_cache["build_err"] = err
+
+
+def _snap_kickoffs(games: list) -> None:
+    """Final kickoff-time correction on every stored game (2026-12-30).
+
+    The Odds API began listing Week 17 games a minute late (1:01, 4:26,
+    8:16). The parser snaps them, but the live page still showed 1:01 after
+    that deploy, so this runs last, on whatever the build produced, and logs
+    what it changed. NFL kickoffs are always on a 5-minute mark."""
+    from zoneinfo import ZoneInfo
+    et = ZoneInfo("America/New_York")
+    fixed = []
+    for g in games or []:
+        ko = g.get("kickoff_utc")
+        if not isinstance(ko, datetime):
+            continue
+        m = ko.minute % 5
+        if not m and not ko.second:
+            continue
+        new = (ko + timedelta(minutes=(-m if m <= 2 else 5 - m))).replace(second=0, microsecond=0)
+        fixed.append(f"{g.get('slug')} {ko:%H:%M:%S}Z->{new:%H:%M}Z (source {g.get('source') or g.get('event_id', '')[:9]})")
+        g["kickoff_utc"] = new
+        ke = new.astimezone(et)
+        g["kickoff_eastern"] = ke
+        g["kickoff_eastern_str"] = ke.strftime("%-I:%M %p ET").lstrip("0")
+        g["kickoff_date_eastern"] = ke.strftime("%Y-%m-%d")
+        tzname = (g.get("venue") or {}).get("timezone")
+        if tzname:
+            try:
+                g["kickoff_local"] = new.astimezone(ZoneInfo(tzname))
+            except Exception:
+                pass
+    if fixed:
+        print(f"[nfl.cache] snapped {len(fixed)} kickoff time(s): {'; '.join(fixed[:4])}"
+              f"{' ...' if len(fixed) > 4 else ''}", flush=True)
 
 
 # Last good next-week preview (2026-12-20). One refresh that came back with
