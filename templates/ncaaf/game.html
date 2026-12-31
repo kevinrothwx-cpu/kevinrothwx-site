@@ -2,8 +2,8 @@
 {% from "mlb/_macros.html" import weather_icon %}
 {% from "ncaaf/_macros.html" import cfb_stadium_icon %}
 
-{% block title %}{{ game.away.short }} vs {{ game.home.short }} Weather Forecast, {{ pretty_date }}{% endblock %}
-{% block description %}{{ game.away.name }} at {{ game.home.name }} weather forecast for {{ pretty_date }}. Kickoff {{ game.kickoff_eastern_str }}{% if game.forecast %}, {{ game.forecast.temp }}°F at kickoff, {{ game.forecast.wind_speed }} mph wind{% endif %}. Stadium-specific hourly forecast by sports meteorologist Kevin Roth.{% endblock %}
+{% block title %}{% if game.bowl_name %}{{ game.bowl_name }} Weather Forecast: {{ game.away.short }} vs {{ game.home.short }}, {{ pretty_date }}{% else %}{{ game.away.short }} vs {{ game.home.short }} Weather Forecast, {{ pretty_date }}{% endif %}{% endblock %}
+{% block description %}{% if game.bowl_name %}{{ game.bowl_name }}{% if game.playoff_round %} ({{ game.playoff_round }}){% endif %} weather forecast: {{ game.away.name }} vs {{ game.home.name }}, {{ pretty_date }}.{% else %}{{ game.away.name }} at {{ game.home.name }} weather forecast for {{ pretty_date }}.{% endif %} Kickoff {{ game.kickoff_eastern_str }}{% if game.forecast %}, {{ game.forecast.temp }}°F at kickoff, {{ game.forecast.wind_speed }} mph wind{% endif %}. Stadium-specific hourly forecast by sports meteorologist Kevin Roth.{% endblock %}
 
 {% block og_title %}{{ game.away.short }} at {{ game.home.short }}, Weather Forecast{% endblock %}
 {% block og_description %}{{ pretty_date }} · {{ game.venue.name }} · Kickoff {{ game.kickoff_eastern_str }}{% endblock %}
@@ -175,11 +175,13 @@
    Read whichever is present so dome handling can't silently break. #}
 {% set _roof = game.venue.roof or game.venue.roof_type %}
 <article class="game-page">
-  <p class="game-page__kicker">NCAAF Weather · {{ pretty_date }}</p>
+  {# Bowl name in the kicker (2026-12-31): same spot and style as the regular
+     "NCAAF Weather" label, so the page layout doesn't change. #}
+  <p class="game-page__kicker">{% if game.bowl_name %}{{ game.bowl_name }}{% if game.playoff_round %} · {{ game.playoff_round }}{% endif %}{% else %}NCAAF Weather{% endif %} · {{ pretty_date }}</p>
   <h1 class="game-page__title">
     {% if game.away.logo_url %}<img class="matchup-logo" src="{{ game.away.logo_url }}" alt="" loading="lazy">{% endif %}
     <span>{{ game.away.short }}</span>
-    <span class="matchup-at">at</span>
+    <span class="matchup-at">{{ "vs" if game.venue.is_neutral else "at" }}</span>
     {% if game.home.logo_url %}<img class="matchup-logo" src="{{ game.home.logo_url }}" alt="" loading="lazy">{% endif %}
     <span>{{ game.home.short }}</span>
   </h1>

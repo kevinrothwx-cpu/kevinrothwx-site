@@ -238,6 +238,8 @@ def parse_cfb_event(event: dict) -> Optional[dict]:
             "kickoff_utc_str":      kickoff_utc.isoformat(),
             "kickoff_eastern":      kickoff_eastern,
             "kickoff_eastern_str":  kickoff_eastern_str,
+            "bowl_name":            _espn_bowl(comp)[0],
+            "playoff_round":        _espn_bowl(comp)[1],
             "kickoff_date_eastern": date_part,
             "status":               status,
             "status_detail":        status_detail,
@@ -368,6 +370,16 @@ def _build_venue_record(espn_venue: dict, home_team: dict,
         "field_bearing_degrees": None,  # unknown venue — never guess
         "is_neutral": is_neutral,
     }
+
+
+def _espn_bowl(comp: dict):
+    """(bowl_name, playoff_round) from ESPN's competition notes. Never raises."""
+    try:
+        from .bowl_names import bowl_label
+        notes = comp.get("notes") or []
+        return bowl_label(notes[0].get("headline") if notes else None)
+    except Exception:
+        return None, None
 
 
 def _make_slug(away_abbrev: str, home_abbrev: str, is_neutral: bool) -> str:

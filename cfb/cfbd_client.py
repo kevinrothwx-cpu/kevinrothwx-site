@@ -598,6 +598,9 @@ def parse_cfbd_game(raw: dict, reject_stats: Optional[dict] = None,
             "slug":                 slug,
             "url_path":             url_path,
             "source":               "cfbd",
+            # Bowl label for game-page titles (2026-12-31): see cfb/bowl_names.py
+            "bowl_name":            _bowl(raw)[0],
+            "playoff_round":        _bowl(raw)[1],
         }
     except Exception as e:
         _bump(f"exception_{type(e).__name__}")
@@ -654,6 +657,15 @@ def _resolve_named_venue(name: str, city: str = "") -> Optional[dict]:
     return (_lookup_neutral_venue(name, None)
             or _find_stadium_by_name(name)
             or (_lookup_neutral_venue(None, city) if city else None))
+
+
+def _bowl(raw: dict):
+    """(bowl_name, playoff_round) from CFBD's `notes` field. Never raises."""
+    try:
+        from .bowl_names import bowl_label
+        return bowl_label(raw.get("notes") or raw.get("note"))
+    except Exception:
+        return None, None
 
 
 def _make_slug(away_abbrev: str, home_abbrev: str, is_neutral: bool) -> str:
